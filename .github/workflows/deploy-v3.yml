@@ -20,9 +20,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
     steps:
       - name: Checkout v3
         uses: actions/checkout@v4
@@ -44,22 +41,32 @@ jobs:
             v3/package-lock.json
             v2/package-lock.json
 
-      - name: Install, check and build v3
+      # Tests run without the Supabase settings, as in the v2 workflow: some
+      # of them check the bundled-snapshot fallback.
+      - name: Install and check v3
         working-directory: v3
         run: |
           npm ci
           npm run lint
           npm run typecheck
           npm test
-          npm run build
+
+      - name: Build v3
+        working-directory: v3
+        run: npm run build
         env:
           NEXT_PUBLIC_BASE_PATH: /Portfolio/v3
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
 
       - name: Build v2
         working-directory: v2
         run: |
           npm ci
           npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
 
       - name: Assemble site
         run: |
