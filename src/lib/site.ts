@@ -12,8 +12,13 @@ export const GITHUB_OWNER = "4hbab";
 export const GITHUB_REPO = "Portfolio";
 export const DEPLOY_BRANCH = "v2";
 
-/** GitHub Pages serves the project site from /<repo>/. */
-export const BASE_PATH = `/${GITHUB_REPO}`;
+/**
+ * GitHub Pages serves the project site from /<repo>/. A preview build can sit
+ * deeper (the v3 tour is published at /<repo>/v3/) by setting
+ * NEXT_PUBLIC_BASE_PATH at build time; it is inlined into the client bundle,
+ * so links built with `publicPath` agree with the router.
+ */
+export const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH || `/${GITHUB_REPO}`;
 export const SITE_ORIGIN = `https://${GITHUB_OWNER}.github.io`;
 export const SITE_URL = `${SITE_ORIGIN}${BASE_PATH}/`;
 

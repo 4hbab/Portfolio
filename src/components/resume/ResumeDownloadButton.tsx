@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { usePortfolio } from "@/components/PortfolioProvider";
 
-export default function ResumeDownloadButton({ mobile = false }: { mobile?: boolean }) {
+/** Generates the PDF from published content and downloads it. */
+export function useResumeDownload() {
     const { content, revision } = usePortfolio();
     const [busy, setBusy] = useState(false);
 
@@ -22,6 +23,12 @@ export default function ResumeDownloadButton({ mobile = false }: { mobile?: bool
             setBusy(false);
         }
     };
+
+    return { busy, download };
+}
+
+export default function ResumeDownloadButton({ mobile = false }: { mobile?: boolean }) {
+    const { busy, download } = useResumeDownload();
 
     return (
         <button

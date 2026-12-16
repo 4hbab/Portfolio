@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import ResumeDownloadButton from "@/components/resume/ResumeDownloadButton";
+import { gameHref, rememberView } from "@/components/game/viewPreference";
 import { Flip, gsap, ScrollTrigger, useGSAP } from "@/lib/animation/gsap";
 import { duration, ease, media } from "@/lib/animation/presets";
 
@@ -154,6 +155,15 @@ export default function Navbar() {
                         );
                     })}
                     <li className="ml-3">
+                        <a
+                            href={`${gameHref}?play`}
+                            onClick={() => rememberView("game")}
+                            className="block rounded-full px-4 py-2 text-sm font-medium text-text-primary ring-1 ring-border-strong transition-colors duration-200 hover:bg-bg-card hover:text-accent"
+                        >
+                            Play 3D tour
+                        </a>
+                    </li>
+                    <li className="ml-2">
                         <ResumeDownloadButton />
                     </li>
                 </ul>
@@ -192,8 +202,16 @@ export default function Navbar() {
                             </a>
                         </li>
                     ))}
-                    <li className="mt-2">
+                    <li className="mt-2 flex flex-wrap gap-2">
                         <ResumeDownloadButton mobile />
+                        <a
+                            data-mobile-link
+                            href={`${gameHref}?play`}
+                            onClick={() => rememberView("game")}
+                            className="inline-block rounded-full px-5 py-3 text-base font-medium text-text-primary ring-1 ring-border-strong"
+                        >
+                            Play 3D tour
+                        </a>
                     </li>
                 </ul>
             </div>

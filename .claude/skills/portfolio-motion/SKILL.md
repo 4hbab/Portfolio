@@ -24,7 +24,8 @@ this file wins because the direction is already decided.
 ## GSAP conventions
 
 - Everything GSAP 3.14 ships is free: use `SplitText`, `Flip`, `DrawSVGPlugin`, `ScrollTrigger` from the
-  installed `gsap` package. Do not add Framer Motion, Motion One, Lenis or Three.js.
+  installed `gsap` package. Do not add Framer Motion, Motion One or Lenis. Three.js / React Three Fiber are
+  allowed **only** inside `src/components/game/` (the v3 3D tour); the classic page stays GSAP-only.
 - Always `useGSAP(() => …, { scope: rootRef, dependencies: [reducedMotion] })`; never raw `useEffect` for
   tweens. Register plugins once per module with `gsap.registerPlugin(...)`.
 - Durations and easings come from `src/lib/animation/presets.ts`. Add a token there rather than inlining a
@@ -85,3 +86,17 @@ this file wins because the direction is already decided.
 2. `npm run build` (also applies the CSP) and serve `out/`, then check the page with reduced motion on and off,
    at 375px and 1440px widths.
 3. Tab through the page: focus is visible and never lands on an invisible element.
+
+## The 3D tour (`src/components/game/`, site root)
+
+- Its own identity on purpose: neon cyan/violet/gold on near-black, Chakra Petch for the HUD. Mint stays the
+  "done" colour shared with the classic page. Tokens: `--color-neon-*` in `globals.css`; styles are scoped under
+  `.game-root`.
+- Facts come from `PortfolioContent` only; `config/gameCopy.ts` holds flavour text. Never hard-code employers,
+  metrics or skills in the scene.
+- Per-frame state lives in `state/runtime.ts`, never in React state or the store. Read the store with
+  `useGame.getState()` inside `useFrame`.
+- No asset files: geometry, canvas textures and Web Audio are procedural. No drei (its defaults fetch fonts and
+  HDRIs from CDNs the CSP blocks). GLSL: `active` is a reserved word — do not name a uniform that.
+- In-world text is signage; everything readable must also be in the DOM dialog.
+- Reduced motion: no camera shake or bobbing, near-instant camera moves, fast travel teleports.
