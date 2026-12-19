@@ -5,7 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { usePortfolio } from "@/components/PortfolioProvider";
 import { gameCopy } from "@/components/game/config/gameCopy";
-import { keyMetrics, languageBreakdown, shortEducation, topTags, totalStars } from "@/components/game/level/derive";
+import { keyMetrics, languageBreakdown, currentRole, topTags, totalStars } from "@/components/game/level/derive";
 import { CORRIDOR, PROPS, type Station } from "@/components/game/level/level";
 import type { RobotDriver } from "@/components/game/state/runtime";
 import { useGame } from "@/components/game/state/store";
@@ -89,7 +89,7 @@ export function AboutStation({ station }: { station: Station }) {
         name: content.profile.name,
         handle: gameCopy.handle,
         headline: gameCopy.headline,
-        education: shortEducation(content),
+        role: currentRole(content),
         tags: [...gameCopy.identityTags],
     }), [content]);
     const projector = PROPS.projector;

@@ -251,7 +251,7 @@ export function paintWelcome(name: string): Painter {
     };
 }
 
-export function paintAbout(data: { name: string; handle: string; headline: string; education: string | null; tags: string[] }): Painter {
+export function paintAbout(data: { name: string; handle: string; headline: string; role: string | null; tags: string[] }): Painter {
     return (ctx, w, h) => {
         frame(ctx, w, h);
         plate(ctx, "About me", w * 0.06, h * 0.08, h * 0.085);
@@ -264,7 +264,7 @@ export function paintAbout(data: { name: string; handle: string; headline: strin
         ctx.fillText(data.handle, w * 0.06, h * 0.51);
         fit(ctx, data.headline.toUpperCase(), w * 0.88, h * 0.06, 600);
         ctx.fillStyle = ink.white;
-        const line = data.education ? `${data.headline}  |  ${data.education}` : data.headline;
+        const line = data.role ? `${data.headline}  |  ${data.role}` : data.headline;
         fit(ctx, line.toUpperCase(), w * 0.88, h * 0.058, 600);
         ctx.fillText(line.toUpperCase(), w * 0.06, h * 0.61);
         chips(ctx, data.tags, w * 0.06, h * 0.67, w * 0.88, h * 0.045);

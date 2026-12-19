@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fallbackContent, visibleContent } from "@/content/portfolio";
-import { careerStartYear, keyMetrics, languageBreakdown, normalizeSkill, shortEducation, skillUsage, topTags } from "./derive";
+import { careerStartYear, keyMetrics, languageBreakdown, normalizeSkill, currentExperience, currentRole, skillUsage, topTags } from "./derive";
 
 const content = visibleContent(fallbackContent);
 
@@ -29,9 +29,18 @@ describe("derived display figures", () => {
         expect(frontend && skillUsage(frontend, content.experience)).toContain("Zolo Inc");
     });
 
-    it("shortens the degree for signage", () => {
-        expect(shortEducation(content)).toBe("B.Sc CSE @ IUT");
-        expect(shortEducation({ ...content, education: [] })).toBeNull();
+    it("names the current role for signage", () => {
+        expect(currentRole(content)).toBe("Software Engineer @ InnoTix AG");
+        expect(currentRole({ ...content, experience: [] })).toBeNull();
+        const ended = content.experience.map((item) => ({ ...item, period: item.period.replace(/present/i, "Nov 2026") }));
+        expect(currentRole({ ...content, experience: ended })).toBeNull();
+    });
+
+    it("treats a period with no end as current, however it is worded", () => {
+        for (const period of ["Mar 2025 — Present", "2025 – now", "Jan 2026 – Ongoing", "2025 –"]) {
+            const experience = content.experience.map((item, i) => ({ ...item, period: i === 0 ? period : "2020 — 2021" }));
+            expect(currentExperience({ ...content, experience })?.id).toBe(content.experience[0].id);
+        }
     });
 
     it("limits tags", () => {

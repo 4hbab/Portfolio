@@ -29,6 +29,11 @@ describe("buildTrivia", () => {
         expect(buildTrivia(content)).toEqual(questions);
     });
 
+    it("asks where the owner works only while a role is still open", () => {
+        const ended = content.experience.map((item) => ({ ...item, period: "2020 — 2021" }));
+        expect(buildTrivia({ ...content, experience: ended }).some((q) => q.id === "q-company")).toBe(false);
+    });
+
     it("degrades to fewer questions when content is sparse", () => {
         const sparse = buildTrivia({ ...content, experience: [], projects: [], skillGroups: [] });
         expect(sparse).toEqual([]);

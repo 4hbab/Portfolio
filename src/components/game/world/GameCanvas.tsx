@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import * as THREE from "three";
@@ -27,19 +27,50 @@ function ReadySignal({ onReady }: { onReady: () => void }) {
     return null;
 }
 
+/** Longest a single frame may count for in a sample, in seconds. */
+const MAX_FRAME_SHARE = 0.1;
+
 /**
- * Drops to the low preset if the first few seconds run slowly. Never raises
- * it again on its own: flip-flopping would be worse than either setting.
+ * Drops to the low preset whenever a 2.5 s sample averages under 38 fps, for
+ * as long as the tour runs on high. Never raises it again on its own:
+ * flip-flopping would be worse than either setting.
+ *
+ * Each frame counts for at most MAX_FRAME_SHARE, so one stall (a shader
+ * compile, a GC pause, the switch to high itself) can't drag a fast device
+ * under the line, while a device that is slow on every frame still measures
+ * slow: at 2 fps it reads as 10 fps.
  */
 function QualityGovernor() {
     const sample = useRef({ elapsed: 0, frames: 0, warm: 0 });
+
+    // Start over, warm-up included, when the tab is shown again (frames were
+    // paused while it was hidden) and when quality changes (switching to high
+    // mounts the effects, and those first frames are slow on any device).
+    useEffect(() => {
+        const restart = () => {
+            sample.current = { elapsed: 0, frames: 0, warm: 0 };
+        };
+        const onVisibility = () => {
+            if (!document.hidden) restart();
+        };
+        const unsubscribe = useGame.subscribe((state, previous) => {
+            if (state.quality !== previous.quality) restart();
+        });
+        document.addEventListener("visibilitychange", onVisibility);
+        return () => {
+            unsubscribe();
+            document.removeEventListener("visibilitychange", onVisibility);
+        };
+    }, []);
+
     useFrame((_, delta) => {
         const s = sample.current;
         const { quality, phase, setQuality } = useGame.getState();
         if (quality === "low" || phase === "boot") return;
-        s.warm += delta;
+        const share = Math.min(delta, MAX_FRAME_SHARE);
+        s.warm += share;
         if (s.warm < 1.5) return;
-        s.elapsed += delta;
+        s.elapsed += share;
         s.frames += 1;
         if (s.elapsed >= 2.5) {
             if (s.frames / s.elapsed < 38) setQuality("low");

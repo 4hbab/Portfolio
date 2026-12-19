@@ -1,4 +1,5 @@
 import type { PortfolioContent } from "@/content/portfolio";
+import { currentExperience } from "@/components/game/level/derive";
 
 /**
  * The arcade cabinet's quiz. Questions are generated from published content so
@@ -24,7 +25,7 @@ export function buildTrivia(content: PortfolioContent): TriviaQuestion[] {
     const questions: TriviaQuestion[] = [];
     const name = content.profile.name.split(" ")[0] || content.profile.name;
 
-    const current = content.experience[0];
+    const current = currentExperience(content);
     if (current) {
         const companies = unique(content.experience.map((item) => item.company)).filter((company) => company !== current.company);
         questions.push(question(

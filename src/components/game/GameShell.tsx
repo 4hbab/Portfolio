@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { usePortfolio } from "@/components/PortfolioProvider";
 import { sound } from "@/components/game/audio/sound";
@@ -10,8 +10,8 @@ import { Hud } from "@/components/game/hud/Hud";
 import { InspectDialog } from "@/components/game/hud/InspectDialog";
 import { TouchControls } from "@/components/game/hud/TouchControls";
 import { buildLevel, stationById } from "@/components/game/level/level";
-import { resetRuntime } from "@/components/game/state/runtime";
-import { useGame } from "@/components/game/state/store";
+import { clearInput, resetRuntime } from "@/components/game/state/runtime";
+import { resetGame, useGame } from "@/components/game/state/store";
 import { useGameInput } from "@/components/game/state/useGameInput";
 import { classicHref, rememberView, SOUND_KEY } from "@/components/game/viewPreference";
 
@@ -128,11 +128,27 @@ export function GameShell() {
         root.current?.focus({ preventScroll: true });
     }, []);
 
+    // A mouse click leaves focus on the HUD button, where Space would press it
+    // again instead of jumping. Keyboard activation (detail 0) keeps its focus.
+    const onClick = useCallback((event: MouseEvent) => {
+        if (event.detail === 0 || !(event.target instanceof Element)) return;
+        if (event.target.closest(".hud button")) root.current?.focus({ preventScroll: true });
+    }, []);
+
     const onReady = useCallback(() => setReady(true), []);
-    const onContextLost = useCallback(() => setLost(true), []);
+    // With the canvas gone the tour can't go on: back to the title screen,
+    // which explains what happened and links to the classic view. Boot phase
+    // also closes any dialog, hides the HUD and touch controls, and stops
+    // game keys.
+    const onContextLost = useCallback(() => {
+        setLost(true);
+        clearInput();
+        sound.disable();
+        resetGame();
+    }, []);
 
     return (
-        <div ref={root} data-game-root tabIndex={-1} className={`${hudFont.variable} game-root`}>
+        <div ref={root} data-game-root tabIndex={-1} className={`${hudFont.variable} game-root`} onClick={onClick}>
             <a href={classicHref} className="skip-to-content" onClick={() => rememberView("classic")}>
                 Skip to classic portfolio view
             </a>

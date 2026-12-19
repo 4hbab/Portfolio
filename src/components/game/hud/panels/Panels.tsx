@@ -5,7 +5,7 @@ import { usePortfolio } from "@/components/PortfolioProvider";
 import { useResumeDownload } from "@/components/resume/ResumeDownloadButton";
 import { sound } from "@/components/game/audio/sound";
 import { gameCopy } from "@/components/game/config/gameCopy";
-import { keyMetrics, languageBreakdown, shortEducation, skillUsage, topTags, totalStars } from "@/components/game/level/derive";
+import { keyMetrics, languageBreakdown, currentRole, skillUsage, topTags, totalStars } from "@/components/game/level/derive";
 import { MAX_BOOTHS, SECTION_IDS } from "@/components/game/level/level";
 import { buildTrivia, TRIVIA_REWARD } from "@/components/game/level/trivia";
 import { resetRuntime } from "@/components/game/state/runtime";
@@ -115,7 +115,7 @@ export function AboutPanel() {
                 <p className="identity-name">{profile.name} <span>{gameCopy.handle}</span></p>
                 <p className="identity-role">{gameCopy.headline} · {profile.title}</p>
                 <p className="identity-meta">
-                    {[profile.location, profile.availability, shortEducation(content)].filter(Boolean).join(" · ")}
+                    {[profile.location, profile.availability, currentRole(content)].filter(Boolean).join(" · ")}
                 </p>
             </div>
             <Chips items={gameCopy.identityTags} />

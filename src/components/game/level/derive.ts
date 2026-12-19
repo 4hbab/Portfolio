@@ -87,13 +87,21 @@ export function skillUsage(group: SkillGroup, experience: Experience[]): string[
     return companies;
 }
 
-/** "B.Sc. in Computer Science and Engineering" → "B.Sc CSE"-style short form for signage. */
-export function shortEducation(content: PortfolioContent): string | null {
-    const education = content.education[0];
-    if (!education) return null;
-    const institution = education.institution.match(/\(([^)]+)\)/)?.[1] ?? education.institution;
-    const degree = /computer science/i.test(education.degree)
-        ? `${education.degree.match(/^[A-Za-z.]+/)?.[0]?.replace(/\.$/, "") ?? "B.Sc"} CSE`
-        : education.degree;
-    return `${degree} @ ${institution}`;
+/** A period with no end: "Mar 2025 — Present", "2025 – now", "Jan 2026 – ongoing", "2025 –". */
+const OPEN_PERIOD = /\b(present|current|now|ongoing|today)\b|[-–—]\s*$/i;
+
+/**
+ * The role still held: the first experience whose period has no end, in the
+ * studio's order (so with two open roles, the one listed first wins). Null
+ * once every period has ended. The signage and the quiz both use this, so
+ * they can never disagree about where the owner works now.
+ */
+export function currentExperience(content: PortfolioContent): Experience | null {
+    return content.experience.find((item) => OPEN_PERIOD.test(item.period)) ?? null;
+}
+
+/** "Software Engineer @ WellDev", for signage. The title is shown as published. */
+export function currentRole(content: PortfolioContent): string | null {
+    const current = currentExperience(content);
+    return current ? `${current.role} @ ${current.company}` : null;
 }

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { usePortfolio } from "@/components/PortfolioProvider";
 import { gameCopy } from "@/components/game/config/gameCopy";
-import { shortEducation } from "@/components/game/level/derive";
+import { currentRole } from "@/components/game/level/derive";
 import { useGame } from "@/components/game/state/store";
 import { classicHref, rememberView } from "@/components/game/viewPreference";
 import { PageIcon, PlayIcon, SoundIcon } from "@/components/game/hud/icons";
@@ -13,7 +13,8 @@ export type Support = "checking" | "ok" | "none";
 /**
  * The title screen. Server-rendered, so the name and role are in the HTML
  * (and on screen) before any 3D code arrives; Start unlocks once the corridor
- * has drawn its first frames.
+ * has drawn its first frames. It is also where the tour ends up if the 3D view
+ * can't run or its graphics context is lost: then it offers the classic view.
  */
 export function BootScreen({ support, ready, lost, onStart }: { support: Support; ready: boolean; lost: boolean; onStart: () => void }) {
     const { content } = usePortfolio();
@@ -22,11 +23,17 @@ export function BootScreen({ support, ready, lost, onStart }: { support: Support
     const setSound = useGame((s) => s.setSound);
     const reducedMotion = useGame((s) => s.reducedMotion);
     const startButton = useRef<HTMLButtonElement>(null);
+    const classicLink = useRef<HTMLAnchorElement>(null);
     const canStart = support === "ok" && ready && !lost;
 
     useEffect(() => {
         if (canStart && phase === "boot") startButton.current?.focus({ preventScroll: true });
     }, [canStart, phase]);
+
+    // After a mid-tour loss, focus may still be on a HUD control that is gone.
+    useEffect(() => {
+        if (lost) classicLink.current?.focus({ preventScroll: true });
+    }, [lost]);
 
     // Enter starts from anywhere on the title screen.
     useEffect(() => {
@@ -42,7 +49,7 @@ export function BootScreen({ support, ready, lost, onStart }: { support: Support
 
     if (phase !== "boot") return null;
 
-    const education = shortEducation(content);
+    const role = currentRole(content);
     const unsupported = support === "none" || lost;
 
     return (
@@ -56,7 +63,7 @@ export function BootScreen({ support, ready, lost, onStart }: { support: Support
                 </p>
                 <p className="boot-role">
                     {gameCopy.headline}
-                    {education && <span> · {education}</span>}
+                    {role && <span> · {role}</span>}
                 </p>
                 <p className="boot-tagline">{content.profile.tagline}</p>
 
@@ -67,7 +74,7 @@ export function BootScreen({ support, ready, lost, onStart }: { support: Support
                                 ? "The 3D view stopped responding (the graphics context was lost)."
                                 : "This browser can’t run the 3D tour (WebGL is unavailable or turned off)."}
                         </p>
-                        <a href={classicHref} className="boot-start" onClick={() => rememberView("classic")}>
+                        <a ref={classicLink} href={classicHref} className="boot-start" onClick={() => rememberView("classic")}>
                             <PageIcon className="size-5" /> Open the classic portfolio
                         </a>
                     </div>

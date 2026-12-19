@@ -70,7 +70,9 @@ export function CameraRig() {
 
             const back = portrait ? 6.6 : 5.3;
             const height = portrait ? 2.9 : 2.35;
-            desiredPosition.set(pos.x * 0.55 - side * 0.9 * w, height + pos.y * 0.45, pos.z + back - 0.8 * w);
+            // Never behind the dock wall, which would hide the corridor.
+            const z = Math.min(pos.z + back - 0.8 * w, level.backZ - 0.3);
+            desiredPosition.set(pos.x * 0.55 - side * 0.9 * w, height + pos.y * 0.45, z);
             desiredTarget.set(pos.x * 0.6, 1.25 + pos.y * 0.35, pos.z - 5.5);
             if (w > 0) desiredTarget.lerp(panelPoint, 0.42 * w);
             fov = (portrait ? 64 : 52) - 6 * w;

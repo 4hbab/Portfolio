@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { input } from "@/components/game/state/runtime";
 import { useGame } from "@/components/game/state/store";
 
@@ -16,7 +16,22 @@ export function TouchControls() {
     const knob = useRef<HTMLSpanElement>(null);
     const origin = useRef<{ x: number; y: number; id: number } | null>(null);
 
-    if (phase === "boot" || dialog) return null;
+    const hidden = phase === "boot" || Boolean(dialog);
+
+    // Hiding the controls unmounts them before a held stick or jump button
+    // can report its release, so let go of everything whenever they hide.
+    useEffect(() => {
+        const letGo = () => {
+            origin.current = null;
+            input.joyX = 0;
+            input.joyY = 0;
+            input.touchJump = false;
+        };
+        if (hidden) letGo();
+        return letGo;
+    }, [hidden]);
+
+    if (hidden) return null;
 
     const move = (x: number, y: number) => {
         if (!origin.current) return;

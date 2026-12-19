@@ -117,7 +117,7 @@ export function Player() {
                 const speed = Math.min(30, Math.max(14, Math.abs(remaining) / 1.1));
                 const step = Math.sign(remaining) * Math.min(Math.abs(remaining), speed * delta);
                 vel.x = 0;
-                vel.z = step / delta;
+                vel.z = delta > 0 ? step / delta : 0;
                 pos.x = damp(pos.x, 0, 6, delta);
                 pos.z += step;
                 pos.y = damp(pos.y, 0.35, 6, delta);
