@@ -2,6 +2,40 @@
 
 A high-performance, accessible portfolio site built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS v4**, and **GSAP** — statically exported for **GitHub Pages**.
 
+**v3** adds an interactive 3D tour at the site root: walk BYTE, a small service robot, down a sci-fi corridor whose
+displays are the portfolio (About → Experience → Tech Stack → Projects → Contact portal). It is built with
+**React Three Fiber** and reads the same published content as the classic page, which now lives at `/classic/`.
+
+## The 3D tour
+
+| Input | Keyboard | Touch | Gamepad |
+|-------|----------|-------|---------|
+| Move | `WASD` / arrows | Left stick | Left stick |
+| Jump (hold to hover) | `Space` | Jump button | A |
+| Boost | `Shift` | — | — |
+| Inspect / close | `E` or `Enter` / `Esc` | Tap the prompt | X / B |
+| Fast travel | Click a section in the progress bar | Tap it | — |
+
+- **Content-driven.** Stations, racks, booths, metrics and trivia are generated from `PortfolioContent`
+  (`src/components/game/level/`), so studio edits appear in the corridor too. Only the game's own voice
+  (headline, identity tags, specialisations) lives in `src/components/game/config/gameCopy.ts`.
+- **No asset downloads.** The robot, corridor, textures and sounds are procedural (primitives, canvas
+  textures, Web Audio), so the CSP needs no new origins.
+- **Readable and accessible.** In-world displays are signage; inspecting opens a real DOM dialog (focus-trapped,
+  `Esc` to close). Section changes and prompts are announced to screen readers. "Skip to classic portfolio view"
+  is the first focusable element; the choice is remembered, and no-WebGL browsers are offered the classic page.
+- **Reduced motion** cuts camera easing, shake and bobbing; **quality** drops to a battery-saver preset (no bloom,
+  lower DPR) automatically when the frame rate is low, or from the settings dialog.
+
+```
+src/components/game/
+├── level/     # Pure layout, trivia and derived stats (unit-tested)
+├── state/     # zustand store (HUD state), per-frame runtime, keyboard input
+├── world/     # R3F scene: corridor, robot, player, camera rig, stations, pickups
+├── hud/       # Boot screen, HUD, inspect dialog and panels, touch controls
+└── audio/     # Synthesised sound effects and ambience
+```
+
 ## Tech Stack
 
 | Layer | Technology |
@@ -69,6 +103,10 @@ The public portfolio, generated PDF, and recruiter assistant share the versioned
 Copy `.env.example` to `.env.local` for local development. Full provisioning, recovery, exports, secret rotation, and rollback instructions are in [`docs/content-operations.md`](docs/content-operations.md).
 
 ## Deployment
+
+Push to `v3` to trigger `.github/workflows/deploy-v3.yml`, which publishes the `v2` site at the root and this
+branch's tour under `/v3/` (`NEXT_PUBLIC_BASE_PATH=/Portfolio/v3`). A later `v2` deploy replaces the whole Pages
+site, including `/v3/`.
 
 Push to `v2` to trigger `.github/workflows/deploy.yml`. It runs the database
 policy tests in parallel with lint, typecheck, unit tests, published-content

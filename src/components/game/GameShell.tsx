@@ -1,0 +1,171 @@
+"use client";
+
+import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
+import { usePortfolio } from "@/components/PortfolioProvider";
+import { sound } from "@/components/game/audio/sound";
+import { hudFont } from "@/components/game/fonts";
+import { BootScreen, type Support } from "@/components/game/hud/BootScreen";
+import { Hud } from "@/components/game/hud/Hud";
+import { InspectDialog } from "@/components/game/hud/InspectDialog";
+import { TouchControls } from "@/components/game/hud/TouchControls";
+import { buildLevel, stationById } from "@/components/game/level/level";
+import { clearInput, resetRuntime } from "@/components/game/state/runtime";
+import { resetGame, useGame } from "@/components/game/state/store";
+import { useGameInput } from "@/components/game/state/useGameInput";
+import { classicHref, rememberView, SOUND_KEY } from "@/components/game/viewPreference";
+
+// three.js and the scene only ever run in the browser, in their own chunk.
+const GameCanvas = dynamic(() => import("@/components/game/world/GameCanvas"), { ssr: false });
+
+let webglSupport: Support | null = null;
+function detectWebGL(): Support {
+    if (webglSupport) return webglSupport;
+    try {
+        const canvas = document.createElement("canvas");
+        const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+        webglSupport = gl ? "ok" : "none";
+        gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    } catch {
+        webglSupport = "none";
+    }
+    return webglSupport;
+}
+
+const noopSubscribe = () => () => {};
+
+function useMedia(query: string, serverValue = false) {
+    return useSyncExternalStore(
+        (notify) => {
+            const list = window.matchMedia(query);
+            list.addEventListener("change", notify);
+            return () => list.removeEventListener("change", notify);
+        },
+        () => window.matchMedia(query).matches,
+        () => serverValue,
+    );
+}
+
+/** Screen-reader narration: section changes and what can be done here. */
+function Announcer() {
+    const announcement = useGame((s) => s.announcement);
+    const level = useGame((s) => s.level);
+    const active = useGame((s) => s.activeStation);
+    const station = stationById(level, active);
+    return (
+        <>
+            <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
+            <p className="sr-only" aria-live="polite">{station ? `${station.title} nearby. Press E to ${station.prompt.toLowerCase()}.` : ""}</p>
+        </>
+    );
+}
+
+export function GameShell() {
+    const { content } = usePortfolio();
+    const level = useMemo(() => buildLevel(content), [content]);
+    const support = useSyncExternalStore(noopSubscribe, detectWebGL, () => "checking" as Support);
+    const reducedMotion = useMedia("(prefers-reduced-motion: reduce)");
+    const touch = useMedia("(pointer: coarse)");
+    const [ready, setReady] = useState(false);
+    const [lost, setLost] = useState(false);
+    const root = useRef<HTMLDivElement>(null);
+    const placed = useRef(false);
+
+    useGameInput();
+
+    useEffect(() => {
+        useGame.getState().setLevel(level);
+        if (!placed.current) {
+            placed.current = true;
+            resetRuntime(level.spawnZ);
+        }
+    }, [level]);
+
+    useEffect(() => {
+        useGame.getState().setReducedMotion(reducedMotion);
+    }, [reducedMotion]);
+
+    // Sound follows the store synchronously, so the toggle's click is the user
+    // gesture the browser needs before audio may start. The choice persists.
+    useEffect(() => {
+        try {
+            if (localStorage.getItem(SOUND_KEY) === "on") useGame.getState().setSound(true);
+        } catch {
+            // No storage, no memory of the choice; sound stays off.
+        }
+        const unsubscribe = useGame.subscribe((state, previous) => {
+            if (state.sound === previous.sound) return;
+            if (state.sound && state.phase !== "boot") sound.enable();
+            if (!state.sound) sound.disable();
+            try {
+                localStorage.setItem(SOUND_KEY, state.sound ? "on" : "off");
+            } catch {
+                // Ignore: the setting still applies for this visit.
+            }
+        });
+        const onVisibility = () => sound.setHidden(document.hidden);
+        document.addEventListener("visibilitychange", onVisibility);
+        return () => {
+            unsubscribe();
+            document.removeEventListener("visibilitychange", onVisibility);
+            sound.disable();
+        };
+    }, []);
+
+    const start = useCallback(() => {
+        const game = useGame.getState();
+        if (game.phase !== "boot") return;
+        if (game.sound) sound.enable();
+        sound.open();
+        resetRuntime(game.level?.spawnZ ?? level.spawnZ);
+        game.start();
+        game.announce("Tour started. Walk forward with W or the arrow keys.");
+        rememberView("game");
+        root.current?.focus({ preventScroll: true });
+    }, [level.spawnZ]);
+
+    const returnFocus = useCallback(() => {
+        root.current?.focus({ preventScroll: true });
+    }, []);
+
+    // A mouse click leaves focus on the HUD button, where Space would press it
+    // again instead of jumping. Keyboard activation (detail 0) keeps its focus.
+    const onClick = useCallback((event: MouseEvent) => {
+        if (event.detail === 0 || !(event.target instanceof Element)) return;
+        if (event.target.closest(".hud button")) root.current?.focus({ preventScroll: true });
+    }, []);
+
+    const onReady = useCallback(() => setReady(true), []);
+    // With the canvas gone the tour can't go on: back to the title screen,
+    // which explains what happened and links to the classic view. Boot phase
+    // also closes any dialog, hides the HUD and touch controls, and stops
+    // game keys.
+    const onContextLost = useCallback(() => {
+        setLost(true);
+        clearInput();
+        sound.disable();
+        resetGame();
+    }, []);
+
+    return (
+        <div ref={root} data-game-root tabIndex={-1} className={`${hudFont.variable} game-root`} onClick={onClick}>
+            <a href={classicHref} className="skip-to-content" onClick={() => rememberView("classic")}>
+                Skip to classic portfolio view
+            </a>
+            <div className="game-stage" aria-hidden>
+                {support === "ok" && !lost && <GameCanvas onReady={onReady} onContextLost={onContextLost} />}
+            </div>
+            <div className="game-overlay" aria-hidden />
+            <Hud touch={touch} />
+            {touch && <TouchControls />}
+            <InspectDialog onClosed={returnFocus} />
+            <BootScreen support={support} ready={ready} lost={lost} onStart={start} />
+            <Announcer />
+            <noscript>
+                <div className="boot-noscript">
+                    The 3D tour needs JavaScript. <a href={classicHref}>Open the classic portfolio</a>.
+                </div>
+            </noscript>
+        </div>
+    );
+}
