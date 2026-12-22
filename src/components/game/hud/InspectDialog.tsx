@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { sound } from "@/components/game/audio/sound";
 import { SECTION_IDS, SECTION_LABELS, stationById } from "@/components/game/level/level";
+import { fx } from "@/components/game/state/runtime";
 import { useGame } from "@/components/game/state/store";
 import { CloseIcon } from "@/components/game/hud/icons";
 import {
@@ -58,6 +59,17 @@ export function InspectDialog({ onClosed }: { onClosed: () => void }) {
             onClosed();
         };
     }, [open, dialogId, onClosed]);
+
+    // The camera frames the display in whatever space the sheet leaves.
+    useEffect(() => {
+        const node = ref.current;
+        if (!open || !node) return;
+        const observer = new ResizeObserver(() => {
+            fx.sheetCover = node.offsetHeight / window.innerHeight;
+        });
+        observer.observe(node);
+        return () => observer.disconnect();
+    }, [open]);
 
     if (!open) return null;
 

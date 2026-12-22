@@ -102,6 +102,8 @@ this file wins because the direction is already decided.
   HDRIs from CDNs the CSP blocks). GLSL: `active` is a reserved word — do not name a uniform that.
 - `state/`, `level/` and `hud/` must not import `three`: they are in the first page load, and one import adds the
   whole library to it.
+- Inspect panels are as tall as their content, up to a cap in `%` of the game root. Never `vh`: on phones it counts
+  the area behind the browser's bars.
 - Wrap new stations in `<Cull>`, and never put a light inside one: a changing light count recompiles every lit
   material. Light comes from `LightPool`.
 - Wall displays hang at `CORRIDOR.panelX`, in front of the ribs. A new wall station needs a `WALL_HALF` entry so no

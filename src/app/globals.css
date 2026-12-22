@@ -1779,7 +1779,7 @@ p {
   inset: 0;
   display: flex;
   justify-content: flex-end;
-  align-items: stretch;
+  align-items: flex-start; /* As tall as its content, up to max-height. */
   padding: clamp(0.75rem, 2.5vw, 1.75rem);
   padding-top: 5.75rem;
 }
@@ -2472,12 +2472,13 @@ p {
     justify-content: stretch;
     align-items: flex-end;
     padding: 0;
-    padding-top: 30vh;
   }
 
   .dialog {
     width: 100%;
-    max-height: 70vh;
+    /* Of the visible screen. Not vh: on phones that counts the area behind
+       the browser's bars, and the sheet would cover nearly everything. */
+    max-height: 66%;
     clip-path: polygon(20px 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 0 100%, 0 20px);
     animation-name: dialog-up;
   }
@@ -2492,6 +2493,112 @@ p {
 
   .boot {
     background: linear-gradient(to top, rgb(3 6 13 / 0.96) 0%, rgb(3 6 13 / 0.85) 55%, rgb(3 6 13 / 0.05) 85%);
+  }
+}
+
+/* Phones either way up: tighter panels, so more of them fit without scrolling. */
+@media (max-width: 899px), (max-height: 560px) {
+  .dialog-head {
+    padding: 0.9rem 1.1rem 0.7rem;
+  }
+
+  .dialog-title {
+    margin-top: 0.15rem;
+    font-size: 1.35rem;
+  }
+
+  .dialog-body {
+    padding: 0.9rem 1.1rem max(1.1rem, env(safe-area-inset-bottom));
+    font-size: 0.9rem;
+    line-height: 1.5;
+  }
+
+  .dialog .lead {
+    font-size: 0.95rem;
+  }
+
+  .dialog .panel-stack > * + * {
+    margin-top: 0.85rem;
+  }
+
+  .dialog .metrics {
+    gap: 0.5rem;
+  }
+
+  .dialog .metrics > div {
+    padding: 0.6rem 0.8rem;
+  }
+
+  .dialog .metrics dd {
+    font-size: 1.6rem;
+  }
+
+  .dialog .chips {
+    gap: 0.35rem;
+  }
+
+  .dialog .chips li {
+    padding: 0.12rem 0.5rem;
+    font-size: 0.74rem;
+  }
+
+  .dialog .kicker-line {
+    font-size: 0.8rem;
+  }
+
+  .dialog .actions {
+    gap: 0.5rem;
+  }
+
+  .dialog .action {
+    padding: 0.5rem 0.8rem;
+    font-size: 0.8rem;
+  }
+
+  .dialog .trivia-question {
+    font-size: 1.1rem;
+  }
+
+  .dialog .trivia-options {
+    gap: 0.4rem;
+  }
+
+  .dialog .trivia-options button {
+    padding: 0.45rem 0.7rem;
+  }
+
+  .dialog .victory {
+    padding: 0.7rem 0.9rem;
+  }
+
+  .dialog .victory-title {
+    font-size: 1.25rem;
+  }
+}
+
+/* A phone on its side has no height to give a bottom sheet: a card at the
+   side instead. Keep in step with dialogLayout() in level/level.ts. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .dialog-layer,
+  .dialog-layer[data-side="left"] {
+    align-items: flex-start;
+    justify-content: flex-end;
+    padding: 0.75rem max(0.75rem, env(safe-area-inset-right)) 0.75rem max(0.75rem, env(safe-area-inset-left));
+  }
+
+  .dialog-layer[data-side="left"] {
+    justify-content: flex-start;
+  }
+
+  .dialog {
+    width: min(26rem, 54%);
+    max-height: 100%;
+    clip-path: polygon(20px 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%, 0 20px);
+    animation-name: dialog-in;
+  }
+
+  .dialog-layer[data-side="left"] .dialog {
+    animation-name: dialog-in-left;
   }
 }
 
