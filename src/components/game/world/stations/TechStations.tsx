@@ -7,7 +7,8 @@ import { usePortfolio } from "@/components/PortfolioProvider";
 import { PROPS, type Station } from "@/components/game/level/level";
 import { masteryFor, useGame } from "@/components/game/state/store";
 import { HoloPanel } from "@/components/game/world/HoloPanel";
-import { holoTime, palette, sharedMaterials } from "@/components/game/world/materials";
+import { KitProp } from "@/components/game/world/KitProp";
+import { glow, holoTime, palette } from "@/components/game/world/materials";
 import { ink, paintArcadeScreen, paintMarquee, paintRackLabel, paintSkillCloud } from "@/components/game/world/paint";
 import { ArcadeCabinet, Gear, Hover, Projector } from "@/components/game/world/stations/props";
 
@@ -59,7 +60,7 @@ export function RackStation({ station }: { station: Station }) {
     const label = useMemo(() => paintRackLabel(group?.name ?? station.title, skills.length), [group?.name, station.title, skills.length]);
     const cloud = useMemo(() => paintSkillCloud(skills), [skills]);
     const leds = useMemo(() => ledMaterial(station.index * 7.31), [station.index]);
-    const trim = useMemo(() => new THREE.MeshBasicMaterial({ color: palette.violet.clone().multiplyScalar(2.2), toneMapped: false }), []);
+    const trim = useMemo(() => glow(palette.violet, 2.2), []);
     const mastered = useMemo(() => palette.gold.clone().multiplyScalar(2.4), []);
     const normal = useMemo(() => palette.violet.clone().multiplyScalar(2.2), []);
 
@@ -74,24 +75,10 @@ export function RackStation({ station }: { station: Station }) {
     const side = station.side || -1;
     return (
         <group position={[side * prop.x, 0, station.z]} rotation={[0, -side * (Math.PI / 2), 0]}>
-            {/* Cabinet */}
-            <mesh material={sharedMaterials.metalDark} position={[0, 1.0, -0.02]}>
-                <boxGeometry args={[1.0, 2.0, 0.62]} />
+            <KitProp prop="rack" materials={{ trim }} />
+            <mesh material={leds} position={[0, 0.99, 0.235]}>
+                <planeGeometry args={[0.86, 1.68]} />
             </mesh>
-            <mesh material={leds} position={[0, 0.95, 0.296]}>
-                <planeGeometry args={[0.82, 1.62]} />
-            </mesh>
-            {[-1, 1].map((x) => (
-                <mesh key={x} material={trim} position={[x * 0.505, 1.0, 0.29]}>
-                    <boxGeometry args={[0.025, 1.96, 0.025]} />
-                </mesh>
-            ))}
-            {/* Cables into the floor */}
-            {[-0.25, 0, 0.25].map((x, i) => (
-                <mesh key={x} material={i === 1 ? sharedMaterials.glowViolet : sharedMaterials.metal} position={[x, 0.08, 0.36]} rotation={[Math.PI / 2, 0, 0]}>
-                    <torusGeometry args={[0.1, 0.018, 6, 12, Math.PI]} />
-                </mesh>
-            ))}
             <HoloPanel width={1.1} height={0.36} paint={label} stationId={station.id} resolution={300} position={[0, 2.22, 0.26]} />
             <Projector position={[0, 2.0, -0.05]} height={0.5} radius={0.32} />
             <Hover position={[0, 3.25, -0.05]} amplitude={0.04}>

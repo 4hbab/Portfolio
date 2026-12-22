@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import * as THREE from "three";
@@ -10,6 +10,7 @@ import { Dust, LightPool, SceneSetup } from "@/components/game/world/Atmosphere"
 import { CameraRig } from "@/components/game/world/CameraRig";
 import { Corridor } from "@/components/game/world/Corridor";
 import { panelsPainted } from "@/components/game/world/HoloPanel";
+import { loadKit } from "@/components/game/world/kit";
 import { Bolts, JumpPads, PickupBursts } from "@/components/game/world/Pickups";
 import { Player } from "@/components/game/world/Player";
 import { Stations } from "@/components/game/world/Stations";
@@ -33,6 +34,9 @@ function ReadySignal({ onReady }: { onReady: () => void }) {
     });
     return null;
 }
+
+// Starts with this module, alongside the rest of the scene's code.
+const kitReady = loadKit();
 
 const FULL_DPR = 1.75;
 const REDUCED_DPR = 1.25;
@@ -102,6 +106,8 @@ function Effects() {
 }
 
 export default function GameCanvas({ onReady, onContextLost }: { onReady: () => void; onContextLost: () => void }) {
+    // Suspends until the models are in; a failed download reaches SceneBoundary.
+    use(kitReady);
     const level = useGame((state) => state.level);
     const quality = useGame((state) => state.quality);
     const high = quality === "high";

@@ -3,36 +3,24 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Level } from "@/components/game/level/level";
 import { fx } from "@/components/game/state/runtime";
 import { useGame } from "@/components/game/state/store";
+import { kitPart } from "@/components/game/world/kit";
+import { KitProp } from "@/components/game/world/KitProp";
 import { holoTime, palette, shaftMaterial, sharedMaterials } from "@/components/game/world/materials";
 import { radialTexture } from "@/components/game/world/textures";
-
-/** A hex bolt: one merged geometry so every bolt is a single instance. */
-function boltGeometry() {
-    const head = new THREE.CylinderGeometry(0.15, 0.15, 0.09, 6);
-    head.translate(0, 0.12, 0);
-    const collar = new THREE.CylinderGeometry(0.11, 0.11, 0.025, 24);
-    collar.translate(0, 0.065, 0);
-    const shaft = new THREE.CylinderGeometry(0.058, 0.058, 0.24, 16);
-    shaft.translate(0, -0.06, 0);
-    const merged = mergeGeometries([head, collar, shaft]);
-    if (!merged) throw new Error("Bolt geometry failed to merge");
-    merged.rotateZ(0.35);
-    return merged;
-}
 
 const dummy = new THREE.Object3D();
 const BURST_POOL = 10;
 const UPDRAFT_RINGS = 3;
+const padMaterials = { glow: sharedMaterials.glowGold };
 
 /** Every bolt in the corridor as one instanced mesh, spinning and bobbing. */
 export function Bolts({ level }: { level: Level }) {
     const mesh = useRef<THREE.InstancedMesh>(null);
     const halo = useRef<THREE.InstancedMesh>(null);
-    const geometry = useMemo(() => boltGeometry(), []);
+    const geometry = kitPart("bolt", "gold");
     const haloMaterial = useMemo(() => new THREE.MeshBasicMaterial({
         map: radialTexture("rgba(255,201,74,0.55)", "rgba(255,201,74,0)"),
         transparent: true,
@@ -150,7 +138,7 @@ export function PickupBursts() {
     );
 }
 
-/** Launch pads: hazard-striped plates with an updraft glow. */
+/** Launch pads: arrowed plates with an updraft glow. */
 export function JumpPads({ level }: { level: Level }) {
     const beams = useRef<THREE.Group>(null);
     const beam = useMemo(() => shaftMaterial(palette.gold, 0.3), []);
@@ -169,15 +157,7 @@ export function JumpPads({ level }: { level: Level }) {
         <group ref={beams}>
             {level.pads.map((pad) => (
                 <group key={pad.id} position={[pad.x, 0, pad.z]}>
-                    <mesh material={sharedMaterials.metalLight} position={[0, 0.04, 0]}>
-                        <boxGeometry args={[1.3, 0.08, 1.3]} />
-                    </mesh>
-                    <mesh material={sharedMaterials.glowGold} position={[0, 0.085, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-                        <ringGeometry args={[0.42, 0.52, 4, 1, Math.PI / 4]} />
-                    </mesh>
-                    <mesh material={sharedMaterials.glowGold} position={[0, 0.085, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-                        <ringGeometry args={[0.18, 0.24, 4, 1, Math.PI / 4]} />
-                    </mesh>
+                    <KitProp prop="pad" materials={padMaterials} />
                     <mesh material={beam} position={[0, 1.2, 0]}>
                         <cylinderGeometry args={[0.62, 0.5, 2.3, 32, 1, true]} />
                     </mesh>

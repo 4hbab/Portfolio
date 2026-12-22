@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { usePortfolio } from "@/components/PortfolioProvider";
 import { PROPS, type Station } from "@/components/game/level/level";
 import { HoloPanel } from "@/components/game/world/HoloPanel";
+import { KitProp } from "@/components/game/world/KitProp";
 import { beamMaterial, palette, sharedMaterials } from "@/components/game/world/materials";
 import { paintArcadeScreen, paintCodeScreen, paintMarquee, paintProjectSign } from "@/components/game/world/paint";
 import { ArcadeCabinet, Gear, Hover, Pedestal, Projector } from "@/components/game/world/stations/props";
@@ -50,12 +51,7 @@ function HoloTableBooth({ stationId, title, tags }: { stationId: string; title: 
     const fill = useMemo(() => beamMaterial(palette.violet, 0.18), []);
     return (
         <group>
-            <mesh material={sharedMaterials.whitePlastic} position={[0, 0.42, 0]}>
-                <cylinderGeometry args={[0.62, 0.7, 0.84, 40]} />
-            </mesh>
-            <mesh material={sharedMaterials.glowCyan} position={[0, 0.85, 0]}>
-                <torusGeometry args={[0.6, 0.015, 8, 48]} />
-            </mesh>
+            <KitProp prop="table" />
             <Projector position={[0, 0.84, 0]} height={0.3} radius={0.45} />
             <Hover position={[0, 1.55, 0]} turn={0.5} amplitude={0.05}>
                 <mesh material={wire}>
@@ -78,13 +74,9 @@ function TerminalBooth({ stationId, title, tags }: { stationId: string; title: s
     return (
         <group>
             <Pedestal width={0.9} height={1.0} depth={0.7} />
-            <mesh material={sharedMaterials.metal} position={[0, 1.12, -0.05]}>
-                <boxGeometry args={[0.12, 0.25, 0.12]} />
-            </mesh>
+            <KitProp prop="neck" />
             <group position={[0, 1.55, 0]} rotation={[-0.12, 0, 0]}>
-                <mesh material={sharedMaterials.metalDark}>
-                    <boxGeometry args={[1.2, 0.8, 0.07]} />
-                </mesh>
+                <KitProp prop="monitor" />
                 <HoloPanel width={1.1} height={0.7} paint={screen} stationId={stationId} resolution={320} position={[0, 0, 0.04]} intensity={1.05} />
             </group>
             <Hover position={[0.0, 2.35, 0]} turn={0.8} amplitude={0.05}>

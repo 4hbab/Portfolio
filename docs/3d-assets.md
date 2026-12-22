@@ -1,9 +1,22 @@
 # 3D assets for the tour
 
-Everything in the corridor is procedural today: primitive meshes, canvas
-textures and shaders. That keeps the download small and works under the
-site's strict CSP. To raise the art quality, swap in authored models, starting
-with the player character.
+The props, the gate and BYTE are modelled in [Sculta](https://github.com/wrong-nebula/sculta),
+a scriptable 3D modeller, and shipped as one file: `src/components/game/assets/kit.glb`
+(shapes only, about 690 KB). The corridor, textures and shaders are procedural.
+
+## Changing a model
+
+1. Build Sculta once (needs Rust): clone it and run `cargo build --release`.
+2. Edit a script in `assets/models/`. Axes are x right, z up, front towards -y,
+   in metres. Parts are named `<prop>_<finish>`.
+3. Rebuild the kit and check it: `SCULTA=/path/to/sculta npm run models`, then
+   `npm test`. Commit the script and `kit.glb` together.
+
+A new prop or finish also goes in the `KIT` list in
+`src/components/game/world/kit.ts`; the tests fail if the list and the file
+disagree. Show it with `<KitProp prop="…" />`. Materials are set in
+`world/materials.ts`, so a colour change does not need Sculta. Sculta is
+GPL-3.0; it is a build tool here and none of its code is in the site.
 
 ## Replacing the robot
 
@@ -47,6 +60,3 @@ robot and logs one error.
 5. **Export.** File › Export › glTF 2.0, format *glTF Binary*, with *Apply
    Modifiers* and *Animation* ticked and compression off. Check the file in
    any glTF viewer before you drop it in.
-
-The same approach works for props (trophies, arcade cabinets, server racks).
-Those components are in `src/components/game/world/stations/`.

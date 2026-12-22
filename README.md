@@ -20,8 +20,9 @@ displays are the portfolio (About → Experience → Tech Stack → Projects →
 - **Content-driven.** Stations, racks, booths, metrics and trivia are generated from `PortfolioContent`
   (`src/components/game/level/`), so studio edits appear in the corridor too. Only the game's own voice
   (headline, identity tags, specialisations) lives in `src/components/game/config/gameCopy.ts`.
-- **No asset downloads.** The robot, corridor, textures and sounds are procedural (primitives, canvas
-  textures, Web Audio), so the CSP needs no new origins.
+- **One small model file.** The robot and props are scripted in `assets/models/` and built into a single
+  same-origin `kit.glb` (see [docs/3d-assets.md](docs/3d-assets.md)). The corridor, textures and sounds are
+  procedural (canvas, shaders, Web Audio), so the CSP needs no new origins.
 - **Readable and accessible.** In-world displays are signage; inspecting opens a real DOM dialog (focus-trapped,
   `Esc` to close). Section changes and prompts are announced to screen readers. "Skip to classic portfolio view"
   is the first focusable element; the choice is remembered, and no-WebGL browsers are offered the classic page.
@@ -59,6 +60,7 @@ npm run build          # Produces out/, then applies the CSP to every page
 npm run lint           # ESLint
 npm run typecheck      # tsc --noEmit
 npm test               # Vitest
+npm run models         # Rebuilds kit.glb from assets/models (needs Sculta)
 npm run verify:content # Fails if the published snapshot no longer fits the schema
 npm run resume:pdf -- resume.pdf
 ```

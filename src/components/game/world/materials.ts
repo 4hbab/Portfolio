@@ -116,10 +116,20 @@ export function shaftMaterial(color: THREE.Color, opacity = 0.35) {
     return material;
 }
 
+function buttonMaterial(color: string) {
+    return new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.6, roughness: 0.35 });
+}
+
 export const sharedMaterials = {
     metal: new THREE.MeshStandardMaterial({ color: "#1b212b", metalness: 0.75, roughness: 0.42 }),
     metalDark: new THREE.MeshStandardMaterial({ color: "#0f1319", metalness: 0.7, roughness: 0.55 }),
     metalLight: new THREE.MeshStandardMaterial({ color: "#3a4352", metalness: 0.8, roughness: 0.3 }),
+    // Painted rather than bare metal: it answers to the lights instead of only
+    // to reflections, so the shape of a prop reads in the dark corridor.
+    paint: new THREE.MeshStandardMaterial({ color: "#313c50", metalness: 0.2, roughness: 0.42 }),
+    paintDark: new THREE.MeshStandardMaterial({ color: "#1c2433", metalness: 0.2, roughness: 0.5 }),
+    gate: new THREE.MeshStandardMaterial({ color: "#8d97a8", metalness: 0.55, roughness: 0.34, emissive: new THREE.Color("#1b4a63"), emissiveIntensity: 0.5 }),
+    steel: new THREE.MeshStandardMaterial({ color: "#8d97a8", metalness: 0.9, roughness: 0.3 }),
     whitePlastic: new THREE.MeshPhysicalMaterial({ color: "#e9edf3", roughness: 0.32, metalness: 0.05, clearcoat: 0.8, clearcoatRoughness: 0.2 }),
     screenOff: new THREE.MeshStandardMaterial({ color: "#05070b", metalness: 0.4, roughness: 0.15 }),
     gold: new THREE.MeshStandardMaterial({ color: "#ffbf3a", metalness: 1, roughness: 0.22, emissive: new THREE.Color("#7a4a00"), emissiveIntensity: 0.6 }),
@@ -128,4 +138,8 @@ export const sharedMaterials = {
     glowMint: glow(palette.mint, 2),
     glowGold: glow(palette.gold, 2),
     glowCyanSoft: glow(palette.cyan, 1.2),
+    buttonRed: buttonMaterial("#ff4d6d"),
+    buttonYellow: buttonMaterial("#ffd24a"),
+    buttonGreen: buttonMaterial("#3ddc97"),
+    buttonCyan: buttonMaterial("#2fe4ff"),
 };

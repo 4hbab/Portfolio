@@ -9,12 +9,15 @@ import { fx, type RobotDriver } from "@/components/game/state/runtime";
 import { useGame } from "@/components/game/state/store";
 import { Cull } from "@/components/game/world/Cull";
 import { HoloPanel } from "@/components/game/world/HoloPanel";
+import { kitPart } from "@/components/game/world/kit";
+import { KitProp } from "@/components/game/world/KitProp";
 import { holoTime, palette, sharedMaterials } from "@/components/game/world/materials";
 import { paintContactBadge, paintPortalSign, type ContactGlyph } from "@/components/game/world/paint";
 import { Robot } from "@/components/game/world/Robot";
 import { radialTexture } from "@/components/game/world/textures";
 
 const RING_Y = 2.35;
+const gateMaterials = { light: sharedMaterials.gate, dark: sharedMaterials.paint };
 
 function swirlMaterial() {
     return new THREE.ShaderMaterial({
@@ -79,8 +82,8 @@ export function PortalStation({ level }: { level: Level }) {
         return badges.map((_, i) => THREE.MathUtils.degToRad(n === 1 ? 90 : 160 - (140 * i) / (n - 1)));
     }, [badges]);
 
-    const segment = useMemo(() => new THREE.TorusGeometry(1.86, 0.045, 8, 32, Math.PI / 4), []);
-    const chevronGeometry = useMemo(() => new THREE.BoxGeometry(0.34, 0.18, 0.12), []);
+    const segment = useMemo(() => new THREE.TorusGeometry(1.78, 0.04, 8, 32, Math.PI / 4), []);
+    const chevronGeometry = kitPart("chevron", "glow");
     const chevronOff = useMemo(() => new THREE.MeshStandardMaterial({ color: "#20303f", metalness: 0.7, roughness: 0.4 }), []);
     const chevronOn = sharedMaterials.glowMint;
 
@@ -112,13 +115,7 @@ export function PortalStation({ level }: { level: Level }) {
 
     return (
         <group position={[0, 0, z]}>
-            {/* Outer frame */}
-            <mesh material={sharedMaterials.metalLight} position={[0, RING_Y, 0]}>
-                <torusGeometry args={[2.08, 0.24, 24, 96]} />
-            </mesh>
-            <mesh material={sharedMaterials.metalDark} position={[0, RING_Y, -0.15]}>
-                <torusGeometry args={[2.34, 0.12, 12, 96]} />
-            </mesh>
+            <KitProp prop="portal" materials={gateMaterials} position={[0, RING_Y, 0]} />
             {/* Spinning segmented rings */}
             <group ref={ringA} position={[0, RING_Y, 0.12]}>
                 {[0, 1, 2, 3].map((i) => (
@@ -131,7 +128,7 @@ export function PortalStation({ level }: { level: Level }) {
                 ))}
             </group>
             {/* Chevron lights around the frame */}
-            <group ref={chevrons} position={[0, RING_Y, 0.22]}>
+            <group ref={chevrons} position={[0, RING_Y, 0.18]}>
                 {Array.from({ length: 8 }, (_, i) => {
                     const angle = Math.PI / 2 - (i * Math.PI * 2) / 8;
                     return (
