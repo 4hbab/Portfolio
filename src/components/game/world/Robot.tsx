@@ -3,15 +3,15 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { RobotDriver } from "@/components/game/state/runtime";
+import { KitProp } from "@/components/game/world/KitProp";
 import { beamMaterial, glow, palette } from "@/components/game/world/materials";
 
 /**
- * BYTE, the player character: an original little service robot. Built from
- * primitives and animated procedurally (walk cycle, hop, hover jets, wave,
- * victory dance), so there is no model file to load.
+ * BYTE, the player character: an original little service robot. One
+ * modelled part per joint from the prop kit, animated procedurally (walk
+ * cycle, hop, hover jets, wave, victory dance).
  */
 
 const { damp } = THREE.MathUtils;
@@ -33,100 +33,35 @@ function robotMaterials(hologram: boolean) {
     };
 }
 
-type Part = "shell" | "accent" | "visor" | "metal" | "light" | "eye";
-type Triple = [number, number, number];
-
-function transform(position: Triple = [0, 0, 0], rotation: Triple = [0, 0, 0], scale: Triple = [1, 1, 1]) {
-    return new THREE.Matrix4().compose(
-        new THREE.Vector3(...position),
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation)),
-        new THREE.Vector3(...scale),
-    );
+function buildEyes(source: THREE.BufferGeometry, y: number, z: number) {
+    const pair = [-1, 1].map((side) => source.clone().scale(1, 1, 0.45).rotateY(side * 0.32).translate(side * 0.13, y, z));
+    const merged = mergeGeometries(pair);
+    if (!merged) throw new Error("Robot eye geometry failed to merge");
+    return merged;
 }
 
-/**
- * Everything on one joint that shares a material becomes one mesh: the parts
- * never move relative to each other, and each mesh is a draw call.
- */
-function assemble(parts: [Part, THREE.BufferGeometry, THREE.Matrix4?][]) {
-    const byPart = new Map<Part, THREE.BufferGeometry[]>();
-    for (const [part, source, matrix] of parts) {
-        const geometry = source.index ? source.toNonIndexed() : source.clone();
-        if (matrix) geometry.applyMatrix4(matrix);
-        byPart.set(part, [...(byPart.get(part) ?? []), geometry]);
-    }
-    return [...byPart].map(([part, geometries]) => {
-        const merged = mergeGeometries(geometries);
-        if (!merged) throw new Error(`Robot ${part} geometry failed to merge`);
-        return { part, geometry: mergeVertices(merged) };
-    });
-}
-
-function buildRobot() {
-    const visor = new THREE.SphereGeometry(0.372, 40, 24, Math.PI / 2 - 1.0, 2.0, Math.PI / 2 - 0.62, 1.16);
-    const cap = new THREE.SphereGeometry(0.405, 40, 20, 0, Math.PI * 2, 0, 1.05);
+function buildFace() {
     const flame = new THREE.ConeGeometry(0.05, 0.34, 12, 1, true);
     flame.translate(0, -0.17, 0);
     flame.rotateX(Math.PI);
-    const eye = new THREE.CapsuleGeometry(0.042, 0.07, 6, 12);
-    const happyEye = new THREE.TorusGeometry(0.05, 0.016, 8, 20, Math.PI);
-    const pack = new RoundedBoxGeometry(0.36, 0.36, 0.16, 4, 0.05);
-    const nozzle = new THREE.CylinderGeometry(0.045, 0.058, 0.1, 16);
-    const ear = new THREE.CylinderGeometry(0.11, 0.11, 0.08, 28);
-    const earRing = new THREE.TorusGeometry(0.075, 0.014, 8, 28);
-    const skull = transform([0, 0.33, 0], [0, 0, 0], [1.1, 0.92, 1]);
-    const onSkull = (position?: Triple, rotation?: Triple) => skull.clone().multiply(transform(position, rotation));
-    const onEar = (side: number, position?: Triple, rotation?: Triple) =>
-        transform([side * 0.44, 0.33, -0.02], [0, 0, Math.PI / 2]).multiply(transform(position, rotation));
-
     return {
-        leg: assemble([
-            ["shell", new THREE.CapsuleGeometry(0.07, 0.1, 6, 12), transform([0, -0.1, 0])],
-            ["accent", new RoundedBoxGeometry(0.17, 0.11, 0.24, 3, 0.04), transform([0, -0.25, 0.03])],
-        ]),
-        arm: assemble([
-            ["accent", new THREE.SphereGeometry(0.08, 16, 12)],
-            ["shell", new THREE.CapsuleGeometry(0.056, 0.13, 6, 12), transform([0, -0.13, 0])],
-            ["shell", new THREE.SphereGeometry(0.078, 16, 12), transform([0, -0.27, 0])],
-        ]),
-        torso: assemble([
-            ["shell", new THREE.SphereGeometry(0.3, 32, 24), transform([0, 0.22, 0], [0, 0, 0], [1, 1.02, 0.86])],
-            ["accent", new THREE.TorusGeometry(0.255, 0.045, 12, 40), transform([0, 0.1, 0], [Math.PI / 2, 0, 0], [1, 0.86, 1])],
-            ["light", new THREE.CircleGeometry(0.055, 24), transform([0, 0.27, 0.262])],
-            ["accent", new THREE.RingGeometry(0.07, 0.085, 32), transform([0, 0.27, 0.261])],
-            // Backpack; its two jets are separate because they move.
-            ["shell", pack, transform([0, 0.25, -0.25])],
-            ["accent", pack, transform([0, 0.31, -0.25], [0, 0, 0], [1.02, 0.25, 1.05])],
-            ["metal", nozzle, transform([-0.09, 0.05, -0.27])],
-            ["metal", nozzle, transform([0.09, 0.05, -0.27])],
-        ]),
-        head: assemble([
-            ["shell", new THREE.SphereGeometry(0.4, 40, 28), skull],
-            ["accent", cap, onSkull([0, 0, 0], [-0.55, 0, 0])],
-            ["visor", visor, onSkull([0, -0.01, 0.045])],
-            ...[-1, 1].flatMap((side): [Part, THREE.BufferGeometry, THREE.Matrix4][] => [
-                ["accent", ear, onEar(side)],
-                ["light", earRing, onEar(side, [0, -side * 0.042, 0], [Math.PI / 2, 0, 0])],
-            ]),
-        ]),
-        eyes: assemble([-1, 1].map((side) => ["eye", eye, transform([side * 0.13, 0, 0.4], [0, side * 0.32, 0], [1, 1, 0.45])])),
-        happy: assemble([-1, 1].map((side) => ["eye", happyEye, transform([side * 0.13, 0, 0.405], [0, side * 0.32, 0])])),
-        stem: assemble([["metal", new THREE.CylinderGeometry(0.012, 0.016, 0.22, 8), transform([0, 0.11, 0])]]),
+        eyes: buildEyes(new THREE.CapsuleGeometry(0.042, 0.07, 6, 12), 0, 0.4),
+        happy: buildEyes(new THREE.TorusGeometry(0.05, 0.016, 8, 20, Math.PI), 0, 0.41),
         tip: new THREE.SphereGeometry(0.052, 16, 12),
         flame,
     };
 }
 
-let shared: ReturnType<typeof buildRobot> | null = null;
-/** One set of geometry for BYTE and all of the hologram bots. */
-function robotGeometries() {
-    shared ??= buildRobot();
+let shared: ReturnType<typeof buildFace> | null = null;
+/** The small moving parts, once for BYTE and all of the hologram bots. */
+function faceGeometries() {
+    shared ??= buildFace();
     return shared;
 }
 
 export function Robot({ driver, hologram = false }: { driver: RobotDriver; hologram?: boolean }) {
     const m = useMemo(() => robotMaterials(hologram), [hologram]);
-    const g = robotGeometries();
+    const g = faceGeometries();
 
     const body = useRef<THREE.Group>(null);
     const torso = useRef<THREE.Group>(null);
@@ -136,8 +71,8 @@ export function Robot({ driver, hologram = false }: { driver: RobotDriver; holog
     const armR = useRef<THREE.Group>(null);
     const legL = useRef<THREE.Group>(null);
     const legR = useRef<THREE.Group>(null);
-    const eyes = useRef<THREE.Group>(null);
-    const happy = useRef<THREE.Group>(null);
+    const eyes = useRef<THREE.Mesh>(null);
+    const happy = useRef<THREE.Mesh>(null);
     const flameL = useRef<THREE.Mesh>(null);
     const flameR = useRef<THREE.Mesh>(null);
     const jetLight = useRef<THREE.PointLight>(null);
@@ -236,27 +171,25 @@ export function Robot({ driver, hologram = false }: { driver: RobotDriver; holog
         if (jetLight.current) jetLight.current.intensity = 0.4 + thrust * 6 * flicker;
     });
 
-    const meshes = (parts: ReturnType<typeof assemble>) => parts.map(({ part, geometry }) => <mesh key={part} geometry={geometry} material={m[part]} />);
-
     return (
         <group ref={body}>
-            <group ref={legL} position={[0.12, 0.34, 0]}>{meshes(g.leg)}</group>
-            <group ref={legR} position={[-0.12, 0.34, 0]}>{meshes(g.leg)}</group>
+            <group ref={legL} position={[0.12, 0.34, 0]}><KitProp prop="leg" materials={m} /></group>
+            <group ref={legR} position={[-0.12, 0.34, 0]}><KitProp prop="leg" materials={m} /></group>
 
             <group ref={torso} position={[0, 0.36, 0]}>
-                {meshes(g.torso)}
+                <KitProp prop="torso" materials={m} />
                 <mesh ref={flameL} geometry={g.flame} material={m.flame} position={[-0.09, 0, -0.27]} />
                 <mesh ref={flameR} geometry={g.flame} material={m.flame} position={[0.09, 0, -0.27]} />
 
-                <group ref={armL} position={[0.3, 0.36, 0]}>{meshes(g.arm)}</group>
-                <group ref={armR} position={[-0.3, 0.36, 0]}>{meshes(g.arm)}</group>
+                <group ref={armL} position={[0.3, 0.36, 0]}><KitProp prop="arm" materials={m} /></group>
+                <group ref={armR} position={[-0.3, 0.36, 0]}><KitProp prop="arm" materials={m} /></group>
 
                 <group ref={head} position={[0, 0.5, 0]}>
-                    {meshes(g.head)}
-                    <group ref={eyes} position={[0, 0.34, 0]}>{meshes(g.eyes)}</group>
-                    <group ref={happy} position={[0, 0.32, 0]} visible={false}>{meshes(g.happy)}</group>
+                    <KitProp prop="head" materials={m} />
+                    <mesh ref={eyes} geometry={g.eyes} material={m.eye} position={[0, 0.32, 0]} />
+                    <mesh ref={happy} geometry={g.happy} material={m.eye} position={[0, 0.3, 0]} visible={false} />
                     <group ref={antenna} position={[0, 0.68, -0.06]}>
-                        {meshes(g.stem)}
+                        <KitProp prop="stem" materials={m} />
                         <mesh ref={tip} geometry={g.tip} material={m.light} position={[0, 0.24, 0]} />
                     </group>
                 </group>

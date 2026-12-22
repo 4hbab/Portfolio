@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { CORRIDOR, focusPose, stationById } from "@/components/game/level/level";
+import { CORRIDOR, dialogLayout, focusPose, stationById } from "@/components/game/level/level";
 import { fx, player } from "@/components/game/state/runtime";
 import { useGame } from "@/components/game/state/store";
 
@@ -11,11 +11,6 @@ const desiredPosition = new THREE.Vector3();
 const desiredTarget = new THREE.Vector3();
 const panelPoint = new THREE.Vector3();
 const { damp } = THREE.MathUtils;
-
-/** The dialog is a side drawer on wide screens and a bottom sheet on narrow ones. */
-export function dialogLayout(width: number): "side" | "sheet" {
-    return width >= 900 ? "side" : "sheet";
-}
 
 /**
  * Third-person follow camera. Trails the bot down the corridor, leans toward
@@ -36,7 +31,7 @@ export function CameraRig() {
         const pos = player.position;
         const t = state.clock.elapsedTime;
         const portrait = size.width < size.height;
-        const layout = dialogLayout(size.width);
+        const layout = dialogLayout(size.width, size.height);
         let fov = portrait ? 64 : 50;
         let lambda = 3.4;
 
@@ -57,7 +52,7 @@ export function CameraRig() {
             fov = portrait ? 58 : 42;
             lambda = 2;
         } else if (inspected) {
-            const pose = focusPose(inspected, layout);
+            const pose = focusPose(inspected, layout, fx.sheetCover);
             desiredPosition.set(...pose.position);
             desiredTarget.set(...pose.target);
             fov = portrait ? 62 : 48;

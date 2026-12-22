@@ -8,6 +8,7 @@ import {
     WINDOW,
     assignLights,
     buildLevel,
+    dialogLayout,
     focusPose,
     nearestStation,
     resolveObstacles,
@@ -111,6 +112,20 @@ describe("resolveObstacles", () => {
 });
 
 describe("focusPose", () => {
+    it("lifts the display further the more of the screen a sheet covers", () => {
+        for (const station of level.stations) {
+            expect(focusPose(station, "sheet", 0.6).target[1]).toBeLessThan(focusPose(station, "sheet", 0.3).target[1]);
+            expect(focusPose(station, "side", 0.6)).toEqual(focusPose(station, "side", 0.3));
+        }
+    });
+
+    it("uses a sheet only on upright phones", () => {
+        expect(dialogLayout(390, 664)).toBe("sheet");
+        expect(dialogLayout(844, 390)).toBe("side");
+        expect(dialogLayout(932, 430)).toBe("side");
+        expect(dialogLayout(1280, 720)).toBe("side");
+    });
+
     it("stands the camera inside the corridor, facing the display", () => {
         for (const station of level.stations.filter((s) => s.side !== 0)) {
             for (const layout of ["side", "sheet"] as const) {

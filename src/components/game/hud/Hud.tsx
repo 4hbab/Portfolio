@@ -162,8 +162,9 @@ function MasteryMeter() {
     const section = useGame((s) => s.section);
     const level = useGame((s) => s.level);
     const collected = useGame((s) => s.collected);
+    const inspecting = useGame((s) => s.dialog !== null);
     const groups = useMemo(() => content.skillGroups.slice(0, MAX_RACKS), [content.skillGroups]);
-    if (section !== "tech" || groups.length === 0) return null;
+    if (section !== "tech" || inspecting || groups.length === 0) return null;
     const rows = groups.map((group) => ({ group, ...masteryFor(level, collected, group.id) }));
     const got = rows.reduce((sum, row) => sum + row.got, 0);
     const total = rows.reduce((sum, row) => sum + row.total, 0);

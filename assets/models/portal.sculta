@@ -1,0 +1,11 @@
+# The gate, centred on its axis (front is -y). The floor is at z = -2.35.
+def ring(n, r, off=0) = [(r*cos(2*pi*(i+off)/n), 0, r*sin(2*pi*(i+off)/n)) for i in range(n)]
+
+portal_light = revolve([(1.86,-0.14),(1.92,-0.22),(2.24,-0.22),(2.3,-0.16),(2.3,0.14),(2.25,0.2),(2.19,0.2),(2.17,0.16),(1.99,0.16),(1.97,0.2),(1.91,0.2),(1.86,0.14),(1.86,-0.14)], segs=80) | rot(90,0,0)
+  | add(union([box(0.42, 0.5, 0.26, at=(2.34,0.02,0)) | bevel(all, 0.045) | rot(0, -22.5 - i*45, 0) for i in range(8)]))
+portal_dark = revolve([(2.26,-0.3),(2.4,-0.3),(2.47,-0.23),(2.47,0.02),(2.4,0.09),(2.26,0.09),(2.26,-0.3)], segs=80) | rot(90,0,0)
+  | add(union([box(0.09, 0.44, 0.1, at=(2.47,0.1,0)) | bevel(all, 0.02) | rot(0, -i*11.25, 0) for i in [1,3,5,7,9,11,13,15,17,19,21,23,25,27,29,31]]))
+  | add(union([side for side in [box(0.9, 0.8, 0.42, at=(-1.15,0.05,-2.2)) | bevel(top_rim, 0.12), box(0.9, 0.8, 0.42, at=(1.15,0.05,-2.2)) | bevel(top_rim, 0.12)]]))
+
+# One light around the ring, its outer end along +z.
+chevron_glow = extrude2d([(-0.17,0.1),(-0.06,-0.1),(0.06,-0.1),(0.17,0.1),(0.09,0.1),(0,-0.03),(-0.09,0.1)], -0.03, 0.05) | rot(90,0,0) | bevel(sharp, 0.008)

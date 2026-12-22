@@ -125,4 +125,6 @@ export const fx = {
      * so every shader and texture is on the GPU before Start unlocks.
      */
     warm: false,
+    /** Share of the screen's height the open dialog takes, for framing the display above it. */
+    sheetCover: 0.66,
 };

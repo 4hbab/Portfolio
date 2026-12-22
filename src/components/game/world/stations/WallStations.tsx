@@ -3,6 +3,7 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { usePortfolio } from "@/components/PortfolioProvider";
 import { gameCopy } from "@/components/game/config/gameCopy";
 import { keyMetrics, languageBreakdown, currentRole, topTags, totalStars } from "@/components/game/level/derive";
@@ -10,6 +11,8 @@ import { CORRIDOR, PROPS, type Station } from "@/components/game/level/level";
 import type { RobotDriver } from "@/components/game/state/runtime";
 import { useGame } from "@/components/game/state/store";
 import { HoloPanel } from "@/components/game/world/HoloPanel";
+import { kitPart } from "@/components/game/world/kit";
+import { KitProp } from "@/components/game/world/KitProp";
 import { palette, sharedMaterials } from "@/components/game/world/materials";
 import { paintAbout, paintMetrics, paintSkillTree, paintStats, paintTimeline, paintWelcome, type Painter } from "@/components/game/world/paint";
 import { Robot } from "@/components/game/world/Robot";
@@ -28,8 +31,24 @@ export function WallMount({ station, children }: { station: Station; children: R
     );
 }
 
-/** A display with a dark bezel, a light bar beneath and two mounting arms. */
+/** Two mounting arms and a bracket on each corner of a bezel, as one mesh. */
+function bracketGeometry(width: number, height: number) {
+    const corner = kitPart("corner", "light");
+    // Turned rather than mirrored, which would flip the faces inside out.
+    const corners = [[1, 1, 0], [-1, 1, Math.PI / 2], [-1, -1, Math.PI], [1, -1, -Math.PI / 2]].map(([x, y, turn]) =>
+        corner.clone().rotateZ(turn).translate((x * width) / 2, (y * height) / 2, -0.1));
+    const arms = [-1, 1].map((side) => {
+        const arm = new THREE.BoxGeometry(0.08, 0.3, 0.08).translate(side * (width / 2 - 0.42), height / 2 + 0.08, -0.12);
+        return arm.deleteAttribute("uv");
+    });
+    const merged = mergeGeometries([...corners, ...arms]);
+    if (!merged) throw new Error("Bracket geometry failed to merge");
+    return merged;
+}
+
+/** A display with a dark bezel, a light bar beneath and metal brackets. */
 export function WallDisplay({ station, width, height, paint, y = 0 }: { station: Station; width: number; height: number; paint: Painter; y?: number }) {
+    const brackets = useMemo(() => bracketGeometry(width + 0.24, height + 0.24), [width, height]);
     return (
         <group position={[0, y, 0]}>
             <mesh material={sharedMaterials.metalDark} position={[0, 0, -0.1]}>
@@ -38,11 +57,7 @@ export function WallDisplay({ station, width, height, paint, y = 0 }: { station:
             <mesh material={sharedMaterials.glowCyan} position={[0, -height / 2 - 0.2, -0.05]}>
                 <boxGeometry args={[width * 0.8, 0.035, 0.035]} />
             </mesh>
-            {[-1, 1].map((side) => (
-                <mesh key={side} material={sharedMaterials.metalLight} position={[side * (width / 2 - 0.3), height / 2 + 0.2, -0.12]}>
-                    <boxGeometry args={[0.08, 0.3, 0.08]} />
-                </mesh>
-            ))}
+            <mesh geometry={brackets} material={sharedMaterials.metalLight} />
             <HoloPanel width={width} height={height} paint={paint} stationId={station.id} />
         </group>
     );
@@ -62,7 +77,7 @@ export function WelcomeStation({ station }: { station: Station }) {
         if (!button.current) return;
         const pressed = useGame.getState().dialog === station.id;
         const target = pressed ? 0.94 : 1 + Math.sin(state.clock.elapsedTime * 3) * 0.03;
-        button.current.position.y = THREE.MathUtils.damp(button.current.position.y, pressed ? 1.0 : 1.05, 12, delta);
+        button.current.position.y = THREE.MathUtils.damp(button.current.position.y, pressed ? 0.97 : 1.02, 12, delta);
         button.current.scale.setScalar(THREE.MathUtils.damp(button.current.scale.x, target, 10, delta));
     });
     const kiosk = PROPS.kiosk;
@@ -73,9 +88,8 @@ export function WelcomeStation({ station }: { station: Station }) {
             </WallMount>
             <group position={[station.side * kiosk.x, 0, station.z + kiosk.dz]}>
                 <Pedestal width={0.7} height={0.95} depth={0.7} />
-                <mesh ref={button} position={[0, 1.05, 0]} material={sharedMaterials.glowMint}>
-                    <cylinderGeometry args={[0.24, 0.26, 0.12, 32]} />
-                </mesh>
+                <mesh geometry={kitPart("button", "metal")} material={sharedMaterials.steel} position={[0, 0.95, 0]} />
+                <mesh ref={button} geometry={kitPart("button", "glow")} position={[0, 1.02, 0]} material={sharedMaterials.glowMint} />
             </group>
         </>
     );
@@ -145,9 +159,7 @@ export function MetricsStation({ station }: { station: Station }) {
             </WallMount>
             {/* Trophy case: one cup per published achievement. */}
             <group position={[station.side * caseProp.x, 0, station.z]}>
-                <mesh material={sharedMaterials.metalDark} position={[0, 0.25, 0]}>
-                    <boxGeometry args={[0.7, 0.5, 2]} />
-                </mesh>
+                <KitProp prop="case" />
                 <mesh material={glass} position={[0, 0.82, 0]}>
                     <boxGeometry args={[0.66, 0.64, 1.96]} />
                 </mesh>

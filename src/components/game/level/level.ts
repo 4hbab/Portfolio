@@ -367,24 +367,35 @@ export function assignLights(slots: number[], nearest: number[]): number[] {
 
 export type Vec3Tuple = [number, number, number];
 
+export type DialogLayout = "side" | "sheet";
+
+/** The tallest a bottom sheet gets, as a share of the screen (globals.css, `.dialog`). */
+export const SHEET_MAX = 0.66;
+
+/** A card at the side on wide or sideways screens, a bottom sheet on upright phones. Matches globals.css. */
+export function dialogLayout(width: number, height: number): DialogLayout {
+    return width >= 900 || (width >= height && height <= 560) ? "side" : "sheet";
+}
+
 /**
  * Where the inspect camera stands and what it looks at. On wide screens the
  * dialog sits on the side away from the display, so the camera aims past the
  * display to push it to the other half of the frame; on narrow screens the
- * dialog is a bottom sheet, so it aims low to lift the display into the top.
+ * dialog is a bottom sheet, so it aims low to lift the display into the space
+ * above it: `cover` is the share of the screen the sheet takes.
  */
-export function focusPose(station: Station, layout: "side" | "sheet"): { position: Vec3Tuple; target: Vec3Tuple } {
+export function focusPose(station: Station, layout: DialogLayout, cover = SHEET_MAX): { position: Vec3Tuple; target: Vec3Tuple } {
     if (station.side === 0) {
         const portalZ = station.z - 2.6;
         return layout === "side"
             ? { position: [2.6, 2.5, portalZ + 7.4], target: [2.1, 1.9, portalZ] }
-            : { position: [1.8, 2.6, portalZ + 8.4], target: [0.4, 0.9, portalZ] };
+            : { position: [1.8, 2.6, portalZ + 8.4], target: [0.4, 2.35 - 2.2 * cover, portalZ] };
     }
     const wall = station.side * CORRIDOR.panelX;
     const position: Vec3Tuple = [wall - station.side * station.focusDistance, 2.6, station.z + 1.4];
     const target: Vec3Tuple = layout === "side"
         ? [wall, station.focusY - 0.1, station.z - 1.45]
-        : [wall, station.focusY - 1.05, station.z];
+        : [wall, station.focusY - 1.6 * cover, station.z];
     return { position, target };
 }
 
