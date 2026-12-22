@@ -117,6 +117,9 @@ export function Viewports({ level }: { level: Level }) {
             frame: frameGeometry(0.16, 0.1, 0.03),
             trim: frameGeometry(0.02, 0.13, 0),
             space: spaceMaterial(),
+            // Instanced, so not the shared ones: see `sharedMaterials`.
+            metal: sharedMaterials.metalLight.clone(),
+            glow: sharedMaterials.glowCyanSoft.clone(),
         };
     }, []);
     const group = useRef<THREE.Group>(null);
@@ -140,8 +143,8 @@ export function Viewports({ level }: { level: Level }) {
     return (
         <group ref={group}>
             <instancedMesh args={[parts.pane, parts.space, spots.length]} />
-            <instancedMesh args={[parts.frame, sharedMaterials.metalLight, spots.length]} />
-            <instancedMesh args={[parts.trim, sharedMaterials.glowCyanSoft, spots.length]} />
+            <instancedMesh args={[parts.frame, parts.metal, spots.length]} />
+            <instancedMesh args={[parts.trim, parts.glow, spots.length]} />
         </group>
     );
 }

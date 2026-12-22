@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { usePortfolio } from "@/components/PortfolioProvider";
@@ -10,6 +9,7 @@ import { keyMetrics, languageBreakdown, currentRole, topTags, totalStars } from 
 import { CORRIDOR, PROPS, type Station } from "@/components/game/level/level";
 import type { RobotDriver } from "@/components/game/state/runtime";
 import { useGame } from "@/components/game/state/store";
+import { useVisibleFrame } from "@/components/game/world/Cull";
 import { HoloPanel } from "@/components/game/world/HoloPanel";
 import { kitPart } from "@/components/game/world/kit";
 import { KitProp } from "@/components/game/world/KitProp";
@@ -73,7 +73,7 @@ export function WelcomeStation({ station }: { station: Station }) {
     const { content } = usePortfolio();
     const paint = useMemo(() => paintWelcome(content.profile.name), [content.profile.name]);
     const button = useRef<THREE.Mesh>(null);
-    useFrame((state, delta) => {
+    useVisibleFrame((state, delta) => {
         if (!button.current) return;
         const pressed = useGame.getState().dialog === station.id;
         const target = pressed ? 0.94 : 1 + Math.sin(state.clock.elapsedTime * 3) * 0.03;

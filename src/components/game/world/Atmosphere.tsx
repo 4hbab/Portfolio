@@ -81,6 +81,8 @@ export function LightPool({ level, slots }: { level: Level; slots: number }) {
     /** The anchor each light is lit at, and the one it should be at. */
     const placed = useRef<number[]>(Array(slots).fill(-1));
     const wanted = useRef<number[]>(Array(slots).fill(-1));
+    /** Where the bot was when `wanted` was last worked out. */
+    const sortedAt = useRef(Infinity);
     const fill = useRef<THREE.PointLight>(null);
     const anchors = useMemo(
         () => level.stations.map((station) => ({
@@ -93,12 +95,17 @@ export function LightPool({ level, slots }: { level: Level; slots: number }) {
     // New content moves the stations, so an index no longer means the same spot.
     useLayoutEffect(() => {
         placed.current.fill(-1);
+        sortedAt.current = Infinity;
     }, [anchors]);
 
     useFrame((_, delta) => {
         const z = player.position.z;
-        order.sort((a, b) => Math.abs(anchors[a].position.z - z) - Math.abs(anchors[b].position.z - z));
-        assignLights(wanted.current, order.slice(0, slots));
+        // The nearest stations only change as the bot walks.
+        if (Math.abs(z - sortedAt.current) > 0.1) {
+            sortedAt.current = z;
+            order.sort((a, b) => Math.abs(anchors[a].position.z - z) - Math.abs(anchors[b].position.z - z));
+            assignLights(wanted.current, order.slice(0, slots));
+        }
         lights.current.forEach((light, slot) => {
             if (!light) return;
             const settled = placed.current[slot] === wanted.current[slot];

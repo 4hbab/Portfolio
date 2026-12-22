@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { usePortfolio } from "@/components/PortfolioProvider";
 import { PROPS, type Station } from "@/components/game/level/level";
 import { masteryFor, useGame } from "@/components/game/state/store";
+import { useVisibleFrame } from "@/components/game/world/Cull";
 import { HoloPanel } from "@/components/game/world/HoloPanel";
 import { KitProp } from "@/components/game/world/KitProp";
 import { glow, holoTime, palette } from "@/components/game/world/materials";
@@ -65,8 +65,12 @@ export function RackStation({ station }: { station: Station }) {
     const normal = useMemo(() => palette.violet.clone().multiplyScalar(2.2), []);
 
     // The rack's trim turns gold once every bolt in front of it is collected.
-    useFrame(() => {
+    const counted = useRef<unknown>(null);
+    useVisibleFrame(() => {
         const { level, collected } = useGame.getState();
+        // `collected` is replaced on every pickup, so nothing to recount until then.
+        if (counted.current === collected) return;
+        counted.current = collected;
         const { got, total } = masteryFor(level, collected, station.refId ?? "");
         trim.color.copy(total > 0 && got === total ? mastered : normal);
     });

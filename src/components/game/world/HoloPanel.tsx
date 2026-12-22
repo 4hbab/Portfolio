@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useFrame, useThree, type ThreeElements } from "@react-three/fiber";
+import { useThree, type ThreeElements } from "@react-three/fiber";
 import * as THREE from "three";
 import { useGame } from "@/components/game/state/store";
+import { useVisibleFrame } from "@/components/game/world/Cull";
 import { hologramMaterial } from "@/components/game/world/materials";
 import { loadPaintFonts, type Painter } from "@/components/game/world/paint";
 
@@ -111,7 +112,7 @@ export function HoloPanel({ width, height, paint, resolution = 200, stationId, i
         parts.geometry.dispose();
     }, [parts]);
 
-    useFrame((_, delta) => {
+    useVisibleFrame((_, delta) => {
         if (!stationId) return;
         const { activeStation, dialog } = useGame.getState();
         const target = activeStation === stationId || dialog === stationId ? 1 : 0;

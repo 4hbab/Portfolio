@@ -2,13 +2,12 @@
 
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
-import * as THREE from "three";
 import { fx } from "@/components/game/state/runtime";
 import { useGame } from "@/components/game/state/store";
 import { Dust, LightPool, SceneSetup } from "@/components/game/world/Atmosphere";
 import { CameraRig } from "@/components/game/world/CameraRig";
 import { Corridor } from "@/components/game/world/Corridor";
+import { Effects } from "@/components/game/world/Effects";
 import { panelsPainted } from "@/components/game/world/HoloPanel";
 import { loadKit } from "@/components/game/world/kit";
 import { Bolts, JumpPads, PickupBursts } from "@/components/game/world/Pickups";
@@ -38,17 +37,25 @@ function ReadySignal({ onReady }: { onReady: () => void }) {
 // Starts with this module, alongside the rest of the scene's code.
 const kitReady = loadKit();
 
-const FULL_DPR = 1.75;
-const REDUCED_DPR = 1.25;
+/** Resolution caps for each preset, best first. The governor walks down them. */
+const DPR_STEPS = { high: [1.5, 1.25, 1], low: [1, 0.75] } as const;
+
+/** Under this the tour steps down. Below 60 with room to spare, so a 50 Hz screen is not "slow". */
+const SLOW_FPS = 47;
+/**
+ * On low there is only sharpness left to give up, so it takes a worse rate. It
+ * is also under 30, which some phones cap pages at to save power.
+ */
+const SLOW_FPS_LOW = 27;
 
 /** Longest a single frame may count for in a sample, in seconds. */
 const MAX_FRAME_SHARE = 0.1;
 
 /**
- * Steps down whenever a 2.5 s sample averages under 38 fps, for as long as the
- * tour runs on high: first the resolution, then, if that was not enough, to
- * the low preset. Never raises it again on its own:
- * flip-flopping would be worse than either setting.
+ * Steps down whenever a 2.5 s sample averages under the line, for as long as the
+ * tour runs: first the resolution, which is seamless, then, if that was not
+ * enough, to the low preset, which has to recompile the shaders. Never raises it
+ * again on its own: flip-flopping would be worse than either setting.
  *
  * Each frame counts for at most MAX_FRAME_SHARE, so one stall (a shader
  * compile, a GC pause, the switch to high itself) can't drag a fast device
@@ -81,28 +88,19 @@ function QualityGovernor({ onSlow }: { onSlow: () => void }) {
     useFrame((_, delta) => {
         const s = sample.current;
         const { quality, phase } = useGame.getState();
-        if (quality === "low" || phase === "boot") return;
+        if (phase === "boot") return;
         const share = Math.min(delta, MAX_FRAME_SHARE);
         s.warm += share;
         if (s.warm < 1.5) return;
         s.elapsed += share;
         s.frames += 1;
         if (s.elapsed >= 2.5) {
-            const slow = s.frames / s.elapsed < 38;
+            const slow = s.frames / s.elapsed < (quality === "low" ? SLOW_FPS_LOW : SLOW_FPS);
             sample.current = { elapsed: 0, frames: 0, warm: slow ? 0 : s.warm };
             if (slow) onSlow();
         }
     });
     return null;
-}
-
-function Effects() {
-    return (
-        <EffectComposer multisampling={4} enableNormalPass={false}>
-            <Bloom mipmapBlur luminanceThreshold={0.95} luminanceSmoothing={0.2} intensity={0.85} radius={0.72} />
-            <Vignette offset={0.22} darkness={0.72} />
-        </EffectComposer>
-    );
 }
 
 export default function GameCanvas({ onReady, onContextLost }: { onReady: () => void; onContextLost: () => void }) {
@@ -111,29 +109,32 @@ export default function GameCanvas({ onReady, onContextLost }: { onReady: () => 
     const level = useGame((state) => state.level);
     const quality = useGame((state) => state.quality);
     const high = quality === "high";
-    const [maxDpr, setMaxDpr] = useState(FULL_DPR);
+    const [step, setStep] = useState({ high: 0, low: 0 });
+    const maxDpr = DPR_STEPS[quality][step[quality]];
 
     const onSlow = useCallback(() => {
-        if (maxDpr > REDUCED_DPR && window.devicePixelRatio > REDUCED_DPR) {
-            setMaxDpr(REDUCED_DPR);
+        // Skip the caps that are above this screen's own resolution: they change nothing.
+        const next = DPR_STEPS[quality].findIndex((dpr, i) => i > step[quality] && dpr < Math.min(maxDpr, window.devicePixelRatio));
+        if (next !== -1) {
+            setStep({ ...step, [quality]: next });
             return;
         }
+        if (quality === "low") return;
         const game = useGame.getState();
         game.setQuality("low");
         game.notify("Graphics lowered to keep the tour smooth");
-    }, [maxDpr]);
+    }, [quality, step, maxDpr]);
 
     if (!level) return null;
 
     return (
         <Canvas
             className="!absolute inset-0"
-            dpr={high ? [1, maxDpr] : 1}
-            gl={{ antialias: true, powerPreference: "high-performance", stencil: false }}
+            dpr={[Math.min(1, maxDpr), maxDpr]}
+            gl={{ antialias: true, powerPreference: "high-performance", stencil: false, toneMappingExposure: 1.05 }}
             camera={{ fov: 50, near: 0.1, far: 140, position: [1.2, 1.3, level.spawnZ + 3.6] }}
+            // Tone mapping is ACES, the default. Not set here: `Effects` has turned it off by now.
             onCreated={({ gl }) => {
-                gl.toneMapping = THREE.ACESFilmicToneMapping;
-                gl.toneMappingExposure = 1.05;
                 gl.domElement.addEventListener("webglcontextlost", (event) => {
                     event.preventDefault();
                     onContextLost();

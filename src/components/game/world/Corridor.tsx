@@ -5,6 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CORRIDOR, ribPositions, type Level } from "@/components/game/level/level";
+import { Cull } from "@/components/game/world/Cull";
 import { HoloPanel } from "@/components/game/world/HoloPanel";
 import { palette, sharedMaterials } from "@/components/game/world/materials";
 import { paintDeckMark, paintDockDoor, paintSign } from "@/components/game/world/paint";
@@ -25,6 +26,10 @@ const CENTRE = new THREE.Vector2(0, CORRIDOR.height / 2);
 const TILE = 4;
 /** Section signs stay readable from further off than the wall displays. */
 const SIGN_FOG = 0.018;
+/** Where that thinner fog has all but swallowed a sign. */
+const SIGN_DISTANCE = 110;
+/** Drawn after the other solid things, so what they cover is never shaded: these fill the screen. */
+const BACKDROP = 1;
 
 /** Walls and ceiling as one mesh: a quad strip per profile edge, run along Z. */
 function shellGeometry(zFrom: number, zTo: number) {
@@ -185,6 +190,8 @@ export function Corridor({ level }: { level: Level }) {
     useInstances(ribGlowRef, ribGlow.matrices, ribGlow.colors);
     useInstances(ceilingRef, ceilingLights);
 
+    // Instanced, so not the shared one: see `sharedMaterials`.
+    const ribMaterial = useMemo(() => sharedMaterials.metal.clone(), []);
     const ceilingMaterial = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color("#bfefff").multiplyScalar(1.35), toneMapped: false }), []);
     const glowInstanceMaterial = useMemo(() => new THREE.MeshBasicMaterial({ toneMapped: false }), []);
 
@@ -193,10 +200,10 @@ export function Corridor({ level }: { level: Level }) {
 
     return (
         <group>
-            <mesh geometry={shell.geometry} material={shell.material} />
+            <mesh geometry={shell.geometry} material={shell.material} renderOrder={BACKDROP} />
             <mesh geometry={conduits} material={sharedMaterials.metalLight} />
 
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, (zFrom + zTo) / 2]} material={floor}>
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, (zFrom + zTo) / 2]} material={floor} renderOrder={BACKDROP}>
                 <planeGeometry args={[CORRIDOR.floorHalf * 2, length]} />
             </mesh>
             {[-1, 1].map((side) => (
@@ -205,17 +212,21 @@ export function Corridor({ level }: { level: Level }) {
                 </mesh>
             ))}
 
-            <instancedMesh ref={ribRef} args={[ribGeometry, sharedMaterials.metal, ribs.length]} />
+            <instancedMesh ref={ribRef} args={[ribGeometry, ribMaterial, ribs.length]} />
             <instancedMesh ref={ribGlowRef} args={[ribGlowGeometry, glowInstanceMaterial, ribGlow.matrices.length]} />
             <instancedMesh ref={ceilingRef} args={[ceilingLightGeometry, ceilingMaterial, ceilingLights.length]} />
 
             {signs.map((sign) => (
                 <group key={sign.id} position={[0, 0, sign.z - 0.45]}>
+                    <Cull z={sign.z} distance={SIGN_DISTANCE}>
+                        <HoloPanel width={3.4} height={0.62} paint={sign.paint} position={[0, 4.35, 1.0]} resolution={260} fogDensity={SIGN_FOG} nearFade={7} />
+                    </Cull>
                     <mesh geometry={bulkheadGeometry} material={sharedMaterials.metalLight} />
                     <mesh geometry={bulkheadGlowGeometry} material={sharedMaterials.glowViolet} position={[0, 0, 0.92]} />
                     <mesh geometry={bulkheadGlowGeometry} material={sharedMaterials.glowCyan} position={[0, 0, -0.08]} />
-                    <HoloPanel width={3.4} height={0.62} paint={sign.paint} position={[0, 4.35, 1.0]} resolution={260} fogDensity={SIGN_FOG} nearFade={7} />
-                    <HoloPanel width={2.8} height={4.2} paint={sign.deck} position={[0, 0.016, -7.5]} rotation={[-Math.PI / 2, 0, 0]} resolution={130} intensity={0.6} />
+                    <Cull z={sign.z - 7.95}>
+                        <HoloPanel width={2.8} height={4.2} paint={sign.deck} position={[0, 0.016, -7.5]} rotation={[-Math.PI / 2, 0, 0]} resolution={130} intensity={0.6} />
+                    </Cull>
                 </group>
             ))}
 
