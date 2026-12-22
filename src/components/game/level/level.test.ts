@@ -5,12 +5,16 @@ import {
     MAX_BOOTHS,
     MAX_RACKS,
     SECTION_IDS,
+    WINDOW,
+    assignLights,
     buildLevel,
+    dialogLayout,
     focusPose,
     nearestStation,
     resolveObstacles,
     sectionAt,
     stationAnchor,
+    windowSpots,
 } from "./level";
 
 const content = visibleContent(fallbackContent);
@@ -108,6 +112,20 @@ describe("resolveObstacles", () => {
 });
 
 describe("focusPose", () => {
+    it("lifts the display further the more of the screen a sheet covers", () => {
+        for (const station of level.stations) {
+            expect(focusPose(station, "sheet", 0.6).target[1]).toBeLessThan(focusPose(station, "sheet", 0.3).target[1]);
+            expect(focusPose(station, "side", 0.6)).toEqual(focusPose(station, "side", 0.3));
+        }
+    });
+
+    it("uses a sheet only on upright phones", () => {
+        expect(dialogLayout(390, 664)).toBe("sheet");
+        expect(dialogLayout(844, 390)).toBe("side");
+        expect(dialogLayout(932, 430)).toBe("side");
+        expect(dialogLayout(1280, 720)).toBe("side");
+    });
+
     it("stands the camera inside the corridor, facing the display", () => {
         for (const station of level.stations.filter((s) => s.side !== 0)) {
             for (const layout of ["side", "sheet"] as const) {
@@ -118,5 +136,33 @@ describe("focusPose", () => {
                 expect(Math.sign(target[0] - position[0])).toBe(station.side);
             }
         }
+    });
+});
+
+describe("windowSpots", () => {
+    it("finds bays, none of them behind a station or outside the corridor", () => {
+        const spots = windowSpots(level);
+        expect(spots.length).toBeGreaterThan(0);
+        for (const spot of spots) {
+            expect(spot.z).toBeLessThan(level.backZ);
+            expect(spot.z).toBeGreaterThan(level.portalZ);
+            for (const station of level.stations.filter((s) => s.side === spot.side)) {
+                expect(Math.abs(station.z - spot.z)).toBeGreaterThan(WINDOW.width / 2);
+            }
+        }
+    });
+});
+
+describe("assignLights", () => {
+    it("leaves a light where it is when only the order changes", () => {
+        expect(assignLights([3, 1, 2, 0], [0, 1, 2, 3])).toEqual([3, 1, 2, 0]);
+    });
+
+    it("moves only the lights whose station fell out of range", () => {
+        expect(assignLights([0, 1, 2, 3], [4, 3, 2, 1])).toEqual([4, 1, 2, 3]);
+    });
+
+    it("parks spare lights when there are fewer stations than lights", () => {
+        expect(assignLights([-1, -1, -1], [5])).toEqual([5, -1, -1]);
     });
 });

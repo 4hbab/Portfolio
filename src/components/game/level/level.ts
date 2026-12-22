@@ -31,9 +31,10 @@ export const CORRIDOR = {
     walkHalf: 2.5,
     /** Centre height of wall displays. */
     panelY: 2.55,
-    /** Displays float just off the wall. */
-    panelX: 4.02,
+    /** Displays hang in front of the ribs, which would otherwise cut through them. */
+    panelX: 3.82,
     ribSpacing: 4,
+    ribDepth: 0.34,
 } as const;
 
 export type StationKind =
@@ -308,26 +309,93 @@ export function nearestStation(level: Level, x: number, z: number): Station | nu
     return best;
 }
 
+/** Half the stretch of wall each kind of station covers, along Z. */
+const WALL_HALF: Record<StationKind, number> = {
+    welcome: 1.6,
+    about: 2.6,
+    timeline: 4.2,
+    metrics: 2.4,
+    rack: 1.6,
+    skilltree: 2.5,
+    trivia: 1.0,
+    project: 1.8,
+    stats: 2.6,
+    portal: 0,
+};
+
+/** Where the structural ribs stand, leaving out those a bulkhead replaces. */
+export function ribPositions(level: Level): number[] {
+    const list: number[] = [];
+    for (let z = level.backZ - 1.5; z > level.endZ + 1; z -= CORRIDOR.ribSpacing) {
+        if (!level.sections.slice(1).some((section) => Math.abs(section.start - z) < 1.2)) list.push(z);
+    }
+    return list;
+}
+
+/** Width of a viewport in the hull; it fits between two ribs. */
+export const WINDOW = { width: 2.7, height: 1.7 } as const;
+
+/** Bays with nothing on the wall, where a viewport can look out. */
+export function windowSpots(level: Level): { side: -1 | 1; z: number }[] {
+    const spots: { side: -1 | 1; z: number }[] = [];
+    const half = WINDOW.width / 2 + 0.2;
+    const first = level.backZ - 1.5 - CORRIDOR.ribSpacing;
+    for (let rib = first; rib > level.portalZ + 1; rib -= CORRIDOR.ribSpacing) {
+        const z = rib + (CORRIDOR.ribSpacing + CORRIDOR.ribDepth) / 2;
+        if (level.sections.slice(1).some((section) => Math.abs(section.start - z) < half + 0.6)) continue;
+        for (const side of [-1, 1] as const) {
+            const covered = level.stations.some((s) => s.side === side && Math.abs(s.z - z) < WALL_HALF[s.kind] + half);
+            if (!covered) spots.push({ side, z });
+        }
+    }
+    return spots;
+}
+
+/**
+ * Keeps each light on its anchor while that anchor is still among the
+ * `nearest`, and hands freed lights to the newcomers. Assigning by rank
+ * instead would swap lights between stations every time the order changed.
+ * Mutates and returns `slots`; -1 is unassigned.
+ */
+export function assignLights(slots: number[], nearest: number[]): number[] {
+    const waiting = nearest.filter((anchor) => !slots.includes(anchor));
+    for (let i = 0; i < slots.length; i++) {
+        if (!nearest.includes(slots[i])) slots[i] = waiting.shift() ?? -1;
+    }
+    return slots;
+}
+
 export type Vec3Tuple = [number, number, number];
+
+export type DialogLayout = "side" | "sheet";
+
+/** The tallest a bottom sheet gets, as a share of the screen (globals.css, `.dialog`). */
+export const SHEET_MAX = 0.66;
+
+/** A card at the side on wide or sideways screens, a bottom sheet on upright phones. Matches globals.css. */
+export function dialogLayout(width: number, height: number): DialogLayout {
+    return width >= 900 || (width >= height && height <= 560) ? "side" : "sheet";
+}
 
 /**
  * Where the inspect camera stands and what it looks at. On wide screens the
  * dialog sits on the side away from the display, so the camera aims past the
  * display to push it to the other half of the frame; on narrow screens the
- * dialog is a bottom sheet, so it aims low to lift the display into the top.
+ * dialog is a bottom sheet, so it aims low to lift the display into the space
+ * above it: `cover` is the share of the screen the sheet takes.
  */
-export function focusPose(station: Station, layout: "side" | "sheet"): { position: Vec3Tuple; target: Vec3Tuple } {
+export function focusPose(station: Station, layout: DialogLayout, cover = SHEET_MAX): { position: Vec3Tuple; target: Vec3Tuple } {
     if (station.side === 0) {
         const portalZ = station.z - 2.6;
         return layout === "side"
             ? { position: [2.6, 2.5, portalZ + 7.4], target: [2.1, 1.9, portalZ] }
-            : { position: [1.8, 2.6, portalZ + 8.4], target: [0.4, 0.9, portalZ] };
+            : { position: [1.8, 2.6, portalZ + 8.4], target: [0.4, 2.35 - 2.2 * cover, portalZ] };
     }
     const wall = station.side * CORRIDOR.panelX;
     const position: Vec3Tuple = [wall - station.side * station.focusDistance, 2.6, station.z + 1.4];
     const target: Vec3Tuple = layout === "side"
         ? [wall, station.focusY - 0.1, station.z - 1.45]
-        : [wall, station.focusY - 1.05, station.z];
+        : [wall, station.focusY - 1.6 * cover, station.z];
     return { position, target };
 }
 

@@ -3,11 +3,13 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { CORRIDOR, type Level } from "@/components/game/level/level";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { CORRIDOR, ribPositions, type Level } from "@/components/game/level/level";
+import { Cull } from "@/components/game/world/Cull";
 import { HoloPanel } from "@/components/game/world/HoloPanel";
 import { palette, sharedMaterials } from "@/components/game/world/materials";
-import { paintDockDoor, paintSign } from "@/components/game/world/paint";
-import { dashTexture, gratingTexture, hullGlowTexture, hullTexture } from "@/components/game/world/textures";
+import { paintDeckMark, paintDockDoor, paintSign } from "@/components/game/world/paint";
+import { dashTexture, gratingNormal, gratingTexture, hullGlowTexture, hullNormal, hullTexture } from "@/components/game/world/textures";
 
 /** The octagonal cross-section, floor corners first, going up and over. */
 const PROFILE: [number, number][] = [
@@ -22,6 +24,12 @@ const PROFILE: [number, number][] = [
 ];
 const CENTRE = new THREE.Vector2(0, CORRIDOR.height / 2);
 const TILE = 4;
+/** Section signs stay readable from further off than the wall displays. */
+const SIGN_FOG = 0.018;
+/** Where that thinner fog has all but swallowed a sign. */
+const SIGN_DISTANCE = 110;
+/** Drawn after the other solid things, so what they cover is never shaded: these fill the screen. */
+const BACKDROP = 1;
 
 /** Walls and ceiling as one mesh: a quad strip per profile edge, run along Z. */
 function shellGeometry(zFrom: number, zTo: number) {
@@ -52,6 +60,22 @@ function shellGeometry(zFrom: number, zTo: number) {
     geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
     geometry.setIndex(indices);
     return geometry;
+}
+
+/** Pipes along the upper corners, threaded through the ribs. */
+function conduitGeometry(zFrom: number, zTo: number) {
+    const length = zFrom - zTo;
+    const pipes = [-1, 1].flatMap((side) =>
+        ([[3.42, 4.66, 0.075], [3.6, 4.46, 0.05], [3.73, 4.34, 0.035]] as const).map(([x, y, radius]) => {
+            const pipe = new THREE.CylinderGeometry(radius, radius, length, 10, 1, true);
+            pipe.rotateX(Math.PI / 2);
+            pipe.translate(side * x, y, (zFrom + zTo) / 2);
+            return pipe;
+        }),
+    );
+    const merged = mergeGeometries(pipes);
+    if (!merged) throw new Error("Conduit geometry failed to merge");
+    return merged;
 }
 
 /** An arch following the profile, `outer` to `inner` units inside the shell. */
@@ -96,6 +120,7 @@ export function Corridor({ level }: { level: Level }) {
         emissive.needsUpdate = true;
         const material = new THREE.MeshStandardMaterial({
             map,
+            normalMap: hullNormal(),
             emissiveMap: emissive,
             emissive: new THREE.Color("#ffffff"),
             emissiveIntensity: 1.6,
@@ -110,7 +135,10 @@ export function Corridor({ level }: { level: Level }) {
         const map = gratingTexture().clone();
         map.repeat.set((CORRIDOR.floorHalf * 2) / 3.2, length / 3.2);
         map.needsUpdate = true;
-        return new THREE.MeshStandardMaterial({ map, metalness: 0.82, roughness: 0.38, color: "#c9d3e3" });
+        const normalMap = gratingNormal().clone();
+        normalMap.repeat.copy(map.repeat);
+        normalMap.needsUpdate = true;
+        return new THREE.MeshStandardMaterial({ map, normalMap, metalness: 0.82, roughness: 0.38, color: "#c9d3e3" });
     }, [length]);
 
     // Light channels along the floor, flowing toward the portal.
@@ -125,22 +153,14 @@ export function Corridor({ level }: { level: Level }) {
     });
 
     // Ribs every bay, heavier bulkheads at section boundaries.
-    const ribGeometry = useMemo(() => new THREE.ExtrudeGeometry(bandShape(-0.05, 0.24), { depth: 0.34, bevelEnabled: false }), []);
+    const ribGeometry = useMemo(() => new THREE.ExtrudeGeometry(bandShape(-0.05, 0.24), { depth: CORRIDOR.ribDepth, bevelEnabled: false }), []);
     const bulkheadGeometry = useMemo(() => new THREE.ExtrudeGeometry(bandShape(-0.05, 0.5), { depth: 0.9, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 2 }), []);
     const bulkheadGlowGeometry = useMemo(() => new THREE.ExtrudeGeometry(bandShape(0.5, 0.56), { depth: 0.06, bevelEnabled: false }), []);
     const ribGlowGeometry = useMemo(() => new THREE.BoxGeometry(0.05, 2.4, 0.05), []);
     const ceilingLightGeometry = useMemo(() => new THREE.BoxGeometry(1.3, 0.05, 1.9), []);
 
-    const bulkheadZs = useMemo(() => level.sections.slice(1).map((section) => section.start), [level.sections]);
-
-    const ribs = useMemo(() => {
-        const list: THREE.Matrix4[] = [];
-        for (let z = level.backZ - 1.5; z > level.endZ + 1; z -= CORRIDOR.ribSpacing) {
-            if (bulkheadZs.some((b) => Math.abs(b - z) < 1.2)) continue;
-            list.push(new THREE.Matrix4().makeTranslation(0, 0, z));
-        }
-        return list;
-    }, [level.backZ, level.endZ, bulkheadZs]);
+    const ribs = useMemo(() => ribPositions(level).map((z) => new THREE.Matrix4().makeTranslation(0, 0, z)), [level]);
+    const conduits = useMemo(() => conduitGeometry(zFrom, zTo), [zFrom, zTo]);
 
     const ribGlow = useMemo(() => {
         const matrices: THREE.Matrix4[] = [];
@@ -170,17 +190,20 @@ export function Corridor({ level }: { level: Level }) {
     useInstances(ribGlowRef, ribGlow.matrices, ribGlow.colors);
     useInstances(ceilingRef, ceilingLights);
 
+    // Instanced, so not the shared one: see `sharedMaterials`.
+    const ribMaterial = useMemo(() => sharedMaterials.metal.clone(), []);
     const ceilingMaterial = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color("#bfefff").multiplyScalar(1.35), toneMapped: false }), []);
     const glowInstanceMaterial = useMemo(() => new THREE.MeshBasicMaterial({ toneMapped: false }), []);
 
     const dockSign = useMemo(() => paintDockDoor(), []);
-    const signs = useMemo(() => level.sections.slice(1).map((section) => ({ z: section.start, paint: paintSign(section.number, section.label), id: section.id })), [level.sections]);
+    const signs = useMemo(() => level.sections.slice(1).map((section) => ({ z: section.start, paint: paintSign(section.number, section.label), deck: paintDeckMark(section.number), id: section.id })), [level.sections]);
 
     return (
         <group>
-            <mesh geometry={shell.geometry} material={shell.material} />
+            <mesh geometry={shell.geometry} material={shell.material} renderOrder={BACKDROP} />
+            <mesh geometry={conduits} material={sharedMaterials.metalLight} />
 
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, (zFrom + zTo) / 2]} material={floor}>
+            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, (zFrom + zTo) / 2]} material={floor} renderOrder={BACKDROP}>
                 <planeGeometry args={[CORRIDOR.floorHalf * 2, length]} />
             </mesh>
             {[-1, 1].map((side) => (
@@ -189,16 +212,21 @@ export function Corridor({ level }: { level: Level }) {
                 </mesh>
             ))}
 
-            <instancedMesh ref={ribRef} args={[ribGeometry, sharedMaterials.metal, ribs.length]} />
+            <instancedMesh ref={ribRef} args={[ribGeometry, ribMaterial, ribs.length]} />
             <instancedMesh ref={ribGlowRef} args={[ribGlowGeometry, glowInstanceMaterial, ribGlow.matrices.length]} />
             <instancedMesh ref={ceilingRef} args={[ceilingLightGeometry, ceilingMaterial, ceilingLights.length]} />
 
             {signs.map((sign) => (
                 <group key={sign.id} position={[0, 0, sign.z - 0.45]}>
+                    <Cull z={sign.z} distance={SIGN_DISTANCE}>
+                        <HoloPanel width={3.4} height={0.62} paint={sign.paint} position={[0, 4.35, 1.0]} resolution={260} fogDensity={SIGN_FOG} nearFade={7} />
+                    </Cull>
                     <mesh geometry={bulkheadGeometry} material={sharedMaterials.metalLight} />
                     <mesh geometry={bulkheadGlowGeometry} material={sharedMaterials.glowViolet} position={[0, 0, 0.92]} />
                     <mesh geometry={bulkheadGlowGeometry} material={sharedMaterials.glowCyan} position={[0, 0, -0.08]} />
-                    <HoloPanel width={3.4} height={0.62} paint={sign.paint} position={[0, 4.35, 1.0]} resolution={260} />
+                    <Cull z={sign.z - 7.95}>
+                        <HoloPanel width={2.8} height={4.2} paint={sign.deck} position={[0, 0.016, -7.5]} rotation={[-Math.PI / 2, 0, 0]} resolution={130} intensity={0.6} />
+                    </Cull>
                 </group>
             ))}
 

@@ -13,6 +13,7 @@ import { BoltIcon, CheckIcon, HelpIcon, PageIcon, SoundIcon, StarIcon } from "@/
 function ProgressTrack() {
     const section = useGame((s) => s.section);
     const completed = useGame((s) => s.completed);
+    const visited = useGame((s) => s.visited);
     const travelTo = useGame((s) => s.travelTo);
 
     return (
@@ -21,7 +22,7 @@ function ProgressTrack() {
                 {SECTION_IDS.map((id, i) => {
                     const done = completed.includes(id);
                     const current = section === id;
-                    const status = current ? "current section" : done ? "cleared" : "not yet visited";
+                    const status = current ? "current section" : done ? "cleared" : visited.includes(id) ? "visited" : "not yet visited";
                     return (
                         <li key={id} className="hud-track-item" data-state={current ? "current" : done ? "done" : "todo"}>
                             {i > 0 && <span className="hud-track-link" aria-hidden />}
@@ -31,7 +32,8 @@ function ProgressTrack() {
                                 aria-current={current ? "step" : undefined}
                                 aria-label={`${SECTION_LABELS[id]}: ${status}. Travel here.`}
                                 onClick={() => {
-                                    if (current) return;
+                                    // In flight, the section being left is still "current": allow turning back.
+                                    if (current && !useGame.getState().travel) return;
                                     sound.travel();
                                     travelTo(id);
                                 }}
@@ -109,6 +111,13 @@ function SectionBanner() {
     );
 }
 
+/** Milestones and notices. The Announcer reads the same text out. */
+function Toast() {
+    const toast = useGame((s) => s.toast);
+    if (!toast) return null;
+    return <p key={toast.id} className="hud-toast" aria-hidden>{toast.text}</p>;
+}
+
 /** The contextual action, also a button for mouse and touch. */
 function ActionPrompt({ touch }: { touch: boolean }) {
     const active = useGame((s) => s.activeStation);
@@ -153,8 +162,9 @@ function MasteryMeter() {
     const section = useGame((s) => s.section);
     const level = useGame((s) => s.level);
     const collected = useGame((s) => s.collected);
+    const inspecting = useGame((s) => s.dialog !== null);
     const groups = useMemo(() => content.skillGroups.slice(0, MAX_RACKS), [content.skillGroups]);
-    if (section !== "tech" || groups.length === 0) return null;
+    if (section !== "tech" || inspecting || groups.length === 0) return null;
     const rows = groups.map((group) => ({ group, ...masteryFor(level, collected, group.id) }));
     const got = rows.reduce((sum, row) => sum + row.got, 0);
     const total = rows.reduce((sum, row) => sum + row.total, 0);
@@ -164,6 +174,10 @@ function MasteryMeter() {
             <p className="hud-mastery-title">
                 Skill mastery <span>{percent}%</span>
             </p>
+            {/* Stands in for the list where the screen is too small for it. */}
+            <span className="hud-mastery-bar hud-mastery-total" aria-hidden>
+                <span style={{ transform: `scaleX(${percent / 100})` }} />
+            </span>
             <ul>
                 {rows.map(({ group, got: g, total: t }) => (
                     <li key={group.id} data-full={t > 0 && g === t ? "" : undefined}>
@@ -190,6 +204,7 @@ export function Hud({ touch }: { touch: boolean }) {
                 <BoltCounter />
             </header>
             <SectionBanner />
+            <Toast />
             <MasteryMeter />
             <div className="hud-bottom">
                 {!touch && <ControlsHint />}

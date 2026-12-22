@@ -1306,6 +1306,32 @@ p {
   100% { opacity: 0; clip-path: inset(0 0 0 0); }
 }
 
+/* Milestones and notices */
+.hud-toast {
+  position: absolute;
+  left: 50%;
+  top: 24%;
+  max-width: calc(100% - 2rem);
+  padding: 0.55rem 1.4rem;
+  transform: translateX(-50%);
+  border: 1px solid var(--color-neon-gold);
+  background: rgb(28 20 4 / 0.88);
+  color: var(--color-neon-gold);
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: center;
+  text-transform: uppercase;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  animation: hud-toast 3.2s ease forwards;
+}
+
+@keyframes hud-toast {
+  0% { opacity: 0; translate: 0 10px; }
+  8%, 85% { opacity: 1; translate: 0 0; }
+  100% { opacity: 0; visibility: hidden; }
+}
+
 /* Skill mastery */
 .hud-mastery {
   position: absolute;
@@ -1344,6 +1370,10 @@ p {
 
 .hud-mastery li[data-full] {
   color: var(--color-neon-gold);
+}
+
+.hud-mastery .hud-mastery-total {
+  display: none;
 }
 
 .hud-mastery-bar,
@@ -1464,7 +1494,6 @@ p {
 .touch-jump {
   width: 5.5rem;
   height: 5.5rem;
-  margin-bottom: 1.25rem;
   border-radius: 999px;
   border: 2px solid var(--color-neon-violet);
   background: rgb(60 20 110 / 0.65);
@@ -1477,6 +1506,29 @@ p {
   touch-action: none;
 }
 
+.touch-actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.touch-boost {
+  width: 4.25rem;
+  height: 4.25rem;
+  border-radius: 999px;
+  border: 2px solid rgb(47 228 255 / 0.6);
+  background: rgb(6 40 60 / 0.65);
+  color: var(--hud-ink);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-boost:active,
 .touch-jump:active {
   transform: scale(0.94);
 }
@@ -1486,7 +1538,7 @@ p {
   position: absolute;
   inset: 0;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   padding: clamp(1.25rem, 5vw, 5rem);
   background: linear-gradient(90deg, rgb(3 6 13 / 0.94) 0%, rgb(3 6 13 / 0.78) 42%, rgb(3 6 13 / 0.1) 75%);
   user-select: text;
@@ -1496,6 +1548,9 @@ p {
 
 .boot-panel {
   max-width: 36rem;
+  /* Centres while there is room; when there is not, the top stays reachable
+     (align-items: center would push it out of the scroll area). */
+  margin-block: auto;
   animation: hud-rise 0.5s ease;
 }
 
@@ -1724,7 +1779,7 @@ p {
   inset: 0;
   display: flex;
   justify-content: flex-end;
-  align-items: stretch;
+  align-items: flex-start; /* As tall as its content, up to max-height. */
   padding: clamp(0.75rem, 2.5vw, 1.75rem);
   padding-top: 5.75rem;
 }
@@ -2289,6 +2344,77 @@ p {
   font-weight: 600;
 }
 
+/* ── Between phone and desktop the full track needs the room ── */
+@media (min-width: 900px) and (max-width: 1180px) {
+  .hud-top {
+    gap: 0.5rem;
+  }
+
+  .hud-brand {
+    display: none;
+  }
+
+  .hud-track-link {
+    width: 1rem;
+  }
+
+  .hud-track-label {
+    font-size: 0.66rem;
+    letter-spacing: 0.06em;
+  }
+
+  .hud-bolts-count {
+    font-size: 1.7rem;
+  }
+}
+
+/* ── Phones either way up: the rack list would cover the bot ── */
+@media (max-width: 899px), (max-height: 560px) {
+  .hud-mastery {
+    top: 8.25rem;
+    width: 11rem;
+    padding: 0.5rem 0.75rem 0.65rem;
+    transform: none;
+  }
+
+  .hud-mastery-title {
+    margin-bottom: 0.35rem;
+    font-size: 0.68rem;
+    letter-spacing: 0.1em;
+  }
+
+  .hud-mastery ul {
+    display: none;
+  }
+
+  .hud-mastery .hud-mastery-total {
+    display: block;
+  }
+}
+
+@media (max-height: 560px) {
+  .boot {
+    padding-block: 1rem;
+  }
+
+  .boot-kicker,
+  .boot-loading {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .dialog-close .hud-key {
+    display: none;
+  }
+}
+
+@media (min-width: 900px) and (max-height: 560px) {
+  .hud-mastery {
+    top: 5.5rem;
+  }
+}
+
 /* ── Narrow screens: compact HUD, dialog becomes a bottom sheet ── */
 @media (max-width: 899px) {
   .hud-top {
@@ -2325,15 +2451,12 @@ p {
   }
 
   .hud-banner {
-    top: 8.5rem;
+    top: 12rem;
+    white-space: nowrap;
   }
 
-  .hud-mastery {
-    top: auto;
-    bottom: 11rem;
-    width: 12rem;
-    transform: none;
-    font-size: 0.9em;
+  .hud-toast {
+    top: 18rem;
   }
 
   .hud-bottom {
@@ -2349,12 +2472,13 @@ p {
     justify-content: stretch;
     align-items: flex-end;
     padding: 0;
-    padding-top: 30vh;
   }
 
   .dialog {
     width: 100%;
-    max-height: 70vh;
+    /* Of the visible screen. Not vh: on phones that counts the area behind
+       the browser's bars, and the sheet would cover nearly everything. */
+    max-height: 66%;
     clip-path: polygon(20px 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 0 100%, 0 20px);
     animation-name: dialog-up;
   }
@@ -2363,15 +2487,148 @@ p {
     animation-name: dialog-up;
   }
 
+  .boot-panel {
+    margin-bottom: 0;
+  }
+
   .boot {
-    align-items: flex-end;
     background: linear-gradient(to top, rgb(3 6 13 / 0.96) 0%, rgb(3 6 13 / 0.85) 55%, rgb(3 6 13 / 0.05) 85%);
+  }
+}
+
+/* Phones either way up: tighter panels, so more of them fit without scrolling. */
+@media (max-width: 899px), (max-height: 560px) {
+  .dialog-head {
+    padding: 0.9rem 1.1rem 0.7rem;
+  }
+
+  .dialog-title {
+    margin-top: 0.15rem;
+    font-size: 1.35rem;
+  }
+
+  .dialog-body {
+    padding: 0.9rem 1.1rem max(1.1rem, env(safe-area-inset-bottom));
+    font-size: 0.9rem;
+    line-height: 1.5;
+  }
+
+  .dialog .lead {
+    font-size: 0.95rem;
+  }
+
+  .dialog .panel-stack > * + * {
+    margin-top: 0.85rem;
+  }
+
+  .dialog .metrics {
+    gap: 0.5rem;
+  }
+
+  .dialog .metrics > div {
+    padding: 0.6rem 0.8rem;
+  }
+
+  .dialog .metrics dd {
+    font-size: 1.6rem;
+  }
+
+  .dialog .chips {
+    gap: 0.35rem;
+  }
+
+  .dialog .chips li {
+    padding: 0.12rem 0.5rem;
+    font-size: 0.74rem;
+  }
+
+  .dialog .kicker-line {
+    font-size: 0.8rem;
+  }
+
+  .dialog .actions {
+    gap: 0.5rem;
+  }
+
+  .dialog .action {
+    padding: 0.5rem 0.8rem;
+    font-size: 0.8rem;
+  }
+
+  .dialog .trivia-question {
+    font-size: 1.1rem;
+  }
+
+  .dialog .trivia-options {
+    gap: 0.4rem;
+  }
+
+  .dialog .trivia-options button {
+    padding: 0.45rem 0.7rem;
+  }
+
+  .dialog .victory {
+    padding: 0.7rem 0.9rem;
+  }
+
+  .dialog .victory-title {
+    font-size: 1.25rem;
+  }
+}
+
+/* A phone on its side has no height to give a bottom sheet: a card at the
+   side instead. Keep in step with dialogLayout() in level/level.ts. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .dialog-layer,
+  .dialog-layer[data-side="left"] {
+    align-items: flex-start;
+    justify-content: flex-end;
+    padding: 0.75rem max(0.75rem, env(safe-area-inset-right)) 0.75rem max(0.75rem, env(safe-area-inset-left));
+  }
+
+  .dialog-layer[data-side="left"] {
+    justify-content: flex-start;
+  }
+
+  .dialog {
+    width: min(26rem, 54%);
+    max-height: 100%;
+    clip-path: polygon(20px 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%, 0 20px);
+    animation-name: dialog-in;
+  }
+
+  .dialog-layer[data-side="left"] .dialog {
+    animation-name: dialog-in-left;
   }
 }
 
 @media (pointer: coarse) and (max-width: 899px) {
   .hud-bottom {
     padding-bottom: 11rem;
+  }
+}
+
+/* After the narrow rules, which it overrides: in the left
+   corner, clear of the bot. */
+@media (max-height: 560px) {
+  .boot {
+    background: linear-gradient(90deg, rgb(3 6 13 / 0.94) 0%, rgb(3 6 13 / 0.78) 42%, rgb(3 6 13 / 0.1) 75%);
+  }
+
+  .hud-banner {
+    left: 1.1rem;
+    top: 5rem;
+    padding: 0.35rem 1.4rem 0.45rem 0.6rem;
+    transform: none;
+    align-items: flex-start;
+  }
+
+  .hud-banner-title {
+    font-size: 1.1rem;
+  }
+
+  .hud-toast {
+    top: 8.5rem;
   }
 }
 
@@ -2389,7 +2646,8 @@ p {
     animation: none;
   }
 
-  .hud-banner {
+  .hud-banner,
+  .hud-toast {
     animation: hud-banner-fade 2.8s linear forwards;
   }
 

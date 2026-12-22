@@ -1,6 +1,7 @@
 "use client";
 
 import type { Level, Station } from "@/components/game/level/level";
+import { Cull } from "@/components/game/world/Cull";
 import { PortalStation } from "@/components/game/world/stations/PortalStation";
 import { ProjectStation } from "@/components/game/world/stations/ProjectStations";
 import { RackStation, TriviaStation } from "@/components/game/world/stations/TechStations";
@@ -41,8 +42,10 @@ function StationView({ station }: { station: Station }) {
 export function Stations({ level }: { level: Level }) {
     return (
         <>
-            {level.stations.map((station) => (
-                <StationView key={station.id} station={station} />
+            {level.stations.filter((station) => station.kind !== "portal").map((station) => (
+                <Cull key={station.id} z={station.z}>
+                    <StationView station={station} />
+                </Cull>
             ))}
             <PortalStation level={level} />
         </>

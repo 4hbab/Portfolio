@@ -7,7 +7,7 @@ import { useGame } from "@/components/game/state/store";
 const RADIUS = 52;
 
 /**
- * Virtual stick on the left, jump on the right. Pointer events with capture,
+ * Virtual stick on the left, boost and jump on the right. Pointer events with capture,
  * so a thumb that slides off the stick keeps steering until it lifts.
  */
 export function TouchControls() {
@@ -26,6 +26,7 @@ export function TouchControls() {
             input.joyX = 0;
             input.joyY = 0;
             input.touchJump = false;
+            input.touchBoost = false;
         };
         if (hidden) letGo();
         return letGo;
@@ -48,7 +49,9 @@ export function TouchControls() {
         if (Math.abs(input.joyX) + Math.abs(input.joyY) > 0.1) useGame.getState().markMoved();
     };
 
-    const release = () => {
+    const release = (event: { pointerId: number }) => {
+        // A second finger lifting must not drop the first one's hold.
+        if (origin.current && origin.current.id !== event.pointerId) return;
         origin.current = null;
         input.joyX = 0;
         input.joyY = 0;
@@ -56,10 +59,11 @@ export function TouchControls() {
     };
 
     return (
-        <div className="touch-controls" aria-hidden>
+        <div className="touch-controls" aria-hidden onContextMenu={(event) => event.preventDefault()}>
             <div
                 className="touch-stick"
                 onPointerDown={(event) => {
+                    if (origin.current) return;
                     event.currentTarget.setPointerCapture(event.pointerId);
                     const rect = event.currentTarget.getBoundingClientRect();
                     origin.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, id: event.pointerId };
@@ -74,24 +78,43 @@ export function TouchControls() {
             >
                 <span ref={knob} className="touch-knob" />
             </div>
-            <button
-                type="button"
-                tabIndex={-1}
-                className="touch-jump"
-                onPointerDown={(event) => {
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                    input.jumpQueued = true;
-                    input.touchJump = true;
-                }}
-                onPointerUp={() => {
-                    input.touchJump = false;
-                }}
-                onPointerCancel={() => {
-                    input.touchJump = false;
-                }}
-            >
-                Jump
-            </button>
+            <div className="touch-actions">
+                <button
+                    type="button"
+                    tabIndex={-1}
+                    className="touch-boost"
+                    onPointerDown={(event) => {
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                        input.touchBoost = true;
+                    }}
+                    onPointerUp={() => {
+                        input.touchBoost = false;
+                    }}
+                    onPointerCancel={() => {
+                        input.touchBoost = false;
+                    }}
+                >
+                    Boost
+                </button>
+                <button
+                    type="button"
+                    tabIndex={-1}
+                    className="touch-jump"
+                    onPointerDown={(event) => {
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                        input.jumpQueued = true;
+                        input.touchJump = true;
+                    }}
+                    onPointerUp={() => {
+                        input.touchJump = false;
+                    }}
+                    onPointerCancel={() => {
+                        input.touchJump = false;
+                    }}
+                >
+                    Jump
+                </button>
+            </div>
         </div>
     );
 }

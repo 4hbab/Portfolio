@@ -1,16 +1,17 @@
 "use client";
 
 import { useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { RobotDriver } from "@/components/game/state/runtime";
+import { useVisibleFrame } from "@/components/game/world/Cull";
+import { KitProp } from "@/components/game/world/KitProp";
 import { beamMaterial, glow, palette } from "@/components/game/world/materials";
 
 /**
- * BYTE, the player character: an original little service robot. Built from
- * primitives and animated procedurally (walk cycle, hop, hover jets, wave,
- * victory dance), so there is no model file to load.
+ * BYTE, the player character: an original little service robot. One
+ * modelled part per joint from the prop kit, animated procedurally (walk
+ * cycle, hop, hover jets, wave, victory dance).
  */
 
 const { damp } = THREE.MathUtils;
@@ -32,40 +33,35 @@ function robotMaterials(hologram: boolean) {
     };
 }
 
-function robotGeometries() {
-    const visor = new THREE.SphereGeometry(0.372, 48, 32, Math.PI / 2 - 1.0, 2.0, Math.PI / 2 - 0.62, 1.16);
-    const cap = new THREE.SphereGeometry(0.405, 48, 24, 0, Math.PI * 2, 0, 1.05);
+function buildEyes(source: THREE.BufferGeometry, y: number, z: number) {
+    const pair = [-1, 1].map((side) => source.clone().scale(1, 1, 0.45).rotateY(side * 0.32).translate(side * 0.13, y, z));
+    const merged = mergeGeometries(pair);
+    if (!merged) throw new Error("Robot eye geometry failed to merge");
+    return merged;
+}
+
+function buildFace() {
     const flame = new THREE.ConeGeometry(0.05, 0.34, 12, 1, true);
     flame.translate(0, -0.17, 0);
     flame.rotateX(Math.PI);
     return {
-        head: new THREE.SphereGeometry(0.4, 48, 32),
-        visor,
-        cap,
-        torso: new THREE.SphereGeometry(0.3, 32, 24),
-        belt: new THREE.TorusGeometry(0.255, 0.045, 12, 40),
-        eye: new THREE.CapsuleGeometry(0.042, 0.07, 6, 12),
-        happyEye: new THREE.TorusGeometry(0.05, 0.016, 8, 20, Math.PI),
-        ear: new THREE.CylinderGeometry(0.11, 0.11, 0.08, 28),
-        earRing: new THREE.TorusGeometry(0.075, 0.014, 8, 28),
-        stem: new THREE.CylinderGeometry(0.012, 0.016, 0.22, 8),
+        eyes: buildEyes(new THREE.CapsuleGeometry(0.042, 0.07, 6, 12), 0, 0.4),
+        happy: buildEyes(new THREE.TorusGeometry(0.05, 0.016, 8, 20, Math.PI), 0, 0.41),
         tip: new THREE.SphereGeometry(0.052, 16, 12),
-        shoulder: new THREE.SphereGeometry(0.08, 16, 12),
-        limb: new THREE.CapsuleGeometry(0.056, 0.13, 6, 12),
-        hand: new THREE.SphereGeometry(0.078, 16, 12),
-        leg: new THREE.CapsuleGeometry(0.07, 0.1, 6, 12),
-        boot: new RoundedBoxGeometry(0.17, 0.11, 0.24, 3, 0.04),
-        pack: new RoundedBoxGeometry(0.36, 0.36, 0.16, 4, 0.05),
-        nozzle: new THREE.CylinderGeometry(0.045, 0.058, 0.1, 16),
-        chest: new THREE.CircleGeometry(0.055, 24),
-        chestRing: new THREE.RingGeometry(0.07, 0.085, 32),
         flame,
     };
 }
 
+let shared: ReturnType<typeof buildFace> | null = null;
+/** The small moving parts, once for BYTE and all of the hologram bots. */
+function faceGeometries() {
+    shared ??= buildFace();
+    return shared;
+}
+
 export function Robot({ driver, hologram = false }: { driver: RobotDriver; hologram?: boolean }) {
     const m = useMemo(() => robotMaterials(hologram), [hologram]);
-    const g = useMemo(() => robotGeometries(), []);
+    const g = faceGeometries();
 
     const body = useRef<THREE.Group>(null);
     const torso = useRef<THREE.Group>(null);
@@ -75,8 +71,8 @@ export function Robot({ driver, hologram = false }: { driver: RobotDriver; holog
     const armR = useRef<THREE.Group>(null);
     const legL = useRef<THREE.Group>(null);
     const legR = useRef<THREE.Group>(null);
-    const eyes = useRef<THREE.Group>(null);
-    const happy = useRef<THREE.Group>(null);
+    const eyes = useRef<THREE.Mesh>(null);
+    const happy = useRef<THREE.Mesh>(null);
     const flameL = useRef<THREE.Mesh>(null);
     const flameR = useRef<THREE.Mesh>(null);
     const jetLight = useRef<THREE.PointLight>(null);
@@ -84,7 +80,7 @@ export function Robot({ driver, hologram = false }: { driver: RobotDriver; holog
 
     const anim = useRef({ phase: 0, walk: 0, air: 0, wave: 0, dance: 0, boost: 0, blinkAt: 2, sway: 0, swayVel: 0, look: 0 });
 
-    useFrame((state, rawDelta) => {
+    useVisibleFrame((state, rawDelta) => {
         const delta = Math.min(rawDelta, 1 / 20);
         const t = state.clock.elapsedTime;
         const a = anim.current;
@@ -177,75 +173,29 @@ export function Robot({ driver, hologram = false }: { driver: RobotDriver; holog
 
     return (
         <group ref={body}>
-            {/* Legs */}
-            <group ref={legL} position={[0.12, 0.34, 0]}>
-                <mesh geometry={g.leg} material={m.shell} position={[0, -0.1, 0]} />
-                <mesh geometry={g.boot} material={m.accent} position={[0, -0.25, 0.03]} />
-            </group>
-            <group ref={legR} position={[-0.12, 0.34, 0]}>
-                <mesh geometry={g.leg} material={m.shell} position={[0, -0.1, 0]} />
-                <mesh geometry={g.boot} material={m.accent} position={[0, -0.25, 0.03]} />
-            </group>
+            <group ref={legL} position={[0.12, 0.34, 0]}><KitProp prop="leg" materials={m} /></group>
+            <group ref={legR} position={[-0.12, 0.34, 0]}><KitProp prop="leg" materials={m} /></group>
 
             <group ref={torso} position={[0, 0.36, 0]}>
-                {/* Torso */}
-                <mesh geometry={g.torso} material={m.shell} position={[0, 0.22, 0]} scale={[1, 1.02, 0.86]} />
-                <mesh geometry={g.belt} material={m.accent} position={[0, 0.1, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 0.86, 1]} />
-                <mesh geometry={g.chest} material={m.light} position={[0, 0.27, 0.262]} />
-                <mesh geometry={g.chestRing} material={m.accent} position={[0, 0.27, 0.261]} />
+                <KitProp prop="torso" materials={m} />
+                <mesh ref={flameL} geometry={g.flame} material={m.flame} position={[-0.09, 0, -0.27]} />
+                <mesh ref={flameR} geometry={g.flame} material={m.flame} position={[0.09, 0, -0.27]} />
 
-                {/* Backpack with twin jets */}
-                <group position={[0, 0.25, -0.25]}>
-                    <mesh geometry={g.pack} material={m.shell} />
-                    <mesh geometry={g.pack} material={m.accent} scale={[1.02, 0.25, 1.05]} position={[0, 0.06, 0]} />
-                    {[-1, 1].map((side) => (
-                        <group key={side} position={[side * 0.09, -0.2, -0.02]}>
-                            <mesh geometry={g.nozzle} material={m.metal} />
-                            <mesh ref={side === -1 ? flameL : flameR} geometry={g.flame} material={m.flame} position={[0, -0.05, 0]} />
-                        </group>
-                    ))}
-                    {!hologram && <pointLight ref={jetLight} position={[0, -0.45, -0.1]} color={palette.cyan} intensity={0.4} distance={2.6} decay={2} />}
-                </group>
+                <group ref={armL} position={[0.3, 0.36, 0]}><KitProp prop="arm" materials={m} /></group>
+                <group ref={armR} position={[-0.3, 0.36, 0]}><KitProp prop="arm" materials={m} /></group>
 
-                {/* Arms */}
-                <group ref={armL} position={[0.3, 0.36, 0]}>
-                    <mesh geometry={g.shoulder} material={m.accent} />
-                    <mesh geometry={g.limb} material={m.shell} position={[0, -0.13, 0]} />
-                    <mesh geometry={g.hand} material={m.shell} position={[0, -0.27, 0]} />
-                </group>
-                <group ref={armR} position={[-0.3, 0.36, 0]}>
-                    <mesh geometry={g.shoulder} material={m.accent} />
-                    <mesh geometry={g.limb} material={m.shell} position={[0, -0.13, 0]} />
-                    <mesh geometry={g.hand} material={m.shell} position={[0, -0.27, 0]} />
-                </group>
-
-                {/* Head */}
                 <group ref={head} position={[0, 0.5, 0]}>
-                    <group position={[0, 0.33, 0]} scale={[1.1, 0.92, 1]}>
-                        <mesh geometry={g.head} material={m.shell} />
-                        <mesh geometry={g.cap} material={m.accent} rotation={[-0.55, 0, 0]} />
-                        <mesh geometry={g.visor} material={m.visor} position={[0, -0.01, 0.045]} />
-                    </group>
-                    <group ref={eyes} position={[0, 0.34, 0]}>
-                        <mesh geometry={g.eye} material={m.eye} position={[0.13, 0, 0.4]} rotation={[0, 0.32, 0]} scale={[1, 1, 0.45]} />
-                        <mesh geometry={g.eye} material={m.eye} position={[-0.13, 0, 0.4]} rotation={[0, -0.32, 0]} scale={[1, 1, 0.45]} />
-                    </group>
-                    <group ref={happy} position={[0, 0.32, 0]} visible={false}>
-                        <mesh geometry={g.happyEye} material={m.eye} position={[0.13, 0, 0.405]} rotation={[0, 0.32, 0]} />
-                        <mesh geometry={g.happyEye} material={m.eye} position={[-0.13, 0, 0.405]} rotation={[0, -0.32, 0]} />
-                    </group>
-                    {[-1, 1].map((side) => (
-                        <group key={side} position={[side * 0.44, 0.33, -0.02]} rotation={[0, 0, Math.PI / 2]}>
-                            <mesh geometry={g.ear} material={m.accent} />
-                            <mesh geometry={g.earRing} material={m.light} position={[0, -side * 0.042, 0]} rotation={[Math.PI / 2, 0, 0]} />
-                        </group>
-                    ))}
+                    <KitProp prop="head" materials={m} />
+                    <mesh ref={eyes} geometry={g.eyes} material={m.eye} position={[0, 0.32, 0]} />
+                    <mesh ref={happy} geometry={g.happy} material={m.eye} position={[0, 0.3, 0]} visible={false} />
                     <group ref={antenna} position={[0, 0.68, -0.06]}>
-                        <mesh geometry={g.stem} material={m.metal} position={[0, 0.11, 0]} />
+                        <KitProp prop="stem" materials={m} />
                         <mesh ref={tip} geometry={g.tip} material={m.light} position={[0, 0.24, 0]} />
                     </group>
                 </group>
             </group>
+
+            {!hologram && <pointLight ref={jetLight} position={[0, 0.16, -0.35]} color={palette.cyan} intensity={0.4} distance={2.6} decay={2} />}
         </group>
     );
 }

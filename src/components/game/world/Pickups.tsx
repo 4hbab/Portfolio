@@ -3,35 +3,30 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Level } from "@/components/game/level/level";
 import { fx } from "@/components/game/state/runtime";
 import { useGame } from "@/components/game/state/store";
-import { palette, sharedMaterials } from "@/components/game/world/materials";
+import { DRAW_DISTANCE } from "@/components/game/world/Cull";
+import { kitPart } from "@/components/game/world/kit";
+import { KitProp } from "@/components/game/world/KitProp";
+import { holoTime, palette, shaftMaterial, sharedMaterials } from "@/components/game/world/materials";
 import { radialTexture } from "@/components/game/world/textures";
-
-/** A hex bolt: one merged geometry so every bolt is a single instance. */
-function boltGeometry() {
-    const head = new THREE.CylinderGeometry(0.15, 0.15, 0.09, 6);
-    head.translate(0, 0.12, 0);
-    const collar = new THREE.CylinderGeometry(0.11, 0.11, 0.025, 24);
-    collar.translate(0, 0.065, 0);
-    const shaft = new THREE.CylinderGeometry(0.058, 0.058, 0.24, 16);
-    shaft.translate(0, -0.06, 0);
-    const merged = mergeGeometries([head, collar, shaft]);
-    if (!merged) throw new Error("Bolt geometry failed to merge");
-    merged.rotateZ(0.35);
-    return merged;
-}
 
 const dummy = new THREE.Object3D();
 const BURST_POOL = 10;
+const UPDRAFT_RINGS = 3;
+const padMaterials = { glow: sharedMaterials.glowGold };
 
-/** Every bolt in the corridor as one instanced mesh, spinning and bobbing. */
+/**
+ * The bolts as one instanced mesh, spinning and bobbing. Only those still there
+ * and near enough to see are animated, uploaded and drawn.
+ */
 export function Bolts({ level }: { level: Level }) {
     const mesh = useRef<THREE.InstancedMesh>(null);
     const halo = useRef<THREE.InstancedMesh>(null);
-    const geometry = useMemo(() => boltGeometry(), []);
+    const geometry = kitPart("bolt", "gold");
+    // Instanced, so not the shared one: see `sharedMaterials`.
+    const boltMaterial = useMemo(() => sharedMaterials.gold.clone(), []);
     const haloMaterial = useMemo(() => new THREE.MeshBasicMaterial({
         map: radialTexture("rgba(255,201,74,0.55)", "rgba(255,201,74,0)"),
         transparent: true,
@@ -43,7 +38,8 @@ export function Bolts({ level }: { level: Level }) {
     const takenAt = useRef(new Map<string, number>());
 
     useLayoutEffect(() => {
-        takenAt.current.clear();
+        // Bolts already taken stay gone: no second pop when the content reloads.
+        takenAt.current = new Map(Object.keys(useGame.getState().collected).map((id) => [id, -Infinity]));
     }, [level]);
 
     useFrame((state) => {
@@ -53,7 +49,9 @@ export function Bolts({ level }: { level: Level }) {
         const boltMesh = mesh.current;
         const haloMesh = halo.current;
         if (!boltMesh || !haloMesh) return;
-        level.bolts.forEach((bolt, i) => {
+        let drawn = 0;
+        for (let i = 0; i < level.bolts.length; i++) {
+            const bolt = level.bolts[i];
             let scale = 1;
             let lift = 0;
             if (collected[bolt.id]) {
@@ -61,28 +59,37 @@ export function Bolts({ level }: { level: Level }) {
                 if (!takenAt.current.has(bolt.id)) takenAt.current.set(bolt.id, t);
                 const k = (t - at) / 0.28;
                 scale = k >= 1 ? 0 : 1 + Math.sin(k * Math.PI) * 0.6 - k;
-                lift = k * 0.9;
+                lift = Math.min(k, 1) * 0.9;
+            } else if (takenAt.current.size > 0) {
+                // Back in place after "Play again", ready to pop once more.
+                takenAt.current.delete(bolt.id);
             }
+            const ahead = camera.position.z - bolt.z;
+            if (scale <= 0 || (fx.warm && (ahead > DRAW_DISTANCE || ahead < -1))) continue;
             const bob = reducedMotion ? 0 : Math.sin(t * 2.2 + i * 0.7) * 0.07;
             dummy.position.set(bolt.x, bolt.y + bob + lift, bolt.z);
             dummy.rotation.set(0, (reducedMotion ? 0.6 : t * 2.4) + i * 0.9, 0);
-            dummy.scale.setScalar(Math.max(scale, 0));
+            dummy.scale.setScalar(scale);
             dummy.updateMatrix();
-            boltMesh.setMatrixAt(i, dummy.matrix);
+            boltMesh.setMatrixAt(drawn, dummy.matrix);
 
-            dummy.position.y = bolt.y + bob + lift;
             dummy.quaternion.copy(camera.quaternion);
-            dummy.scale.setScalar(Math.max(scale, 0) * 0.85);
+            dummy.scale.setScalar(scale * 0.85);
             dummy.updateMatrix();
-            haloMesh.setMatrixAt(i, dummy.matrix);
-        });
-        boltMesh.instanceMatrix.needsUpdate = true;
-        haloMesh.instanceMatrix.needsUpdate = true;
+            haloMesh.setMatrixAt(drawn, dummy.matrix);
+            drawn += 1;
+        }
+        for (const instances of [boltMesh, haloMesh]) {
+            instances.count = drawn;
+            instances.instanceMatrix.clearUpdateRanges();
+            instances.instanceMatrix.addUpdateRange(0, drawn * 16);
+            if (drawn > 0) instances.instanceMatrix.needsUpdate = true;
+        }
     });
 
     return (
         <>
-            <instancedMesh ref={mesh} args={[geometry, sharedMaterials.gold, level.bolts.length]} frustumCulled={false} />
+            <instancedMesh ref={mesh} args={[geometry, boltMaterial, level.bolts.length]} frustumCulled={false} />
             <instancedMesh ref={halo} args={[undefined, haloMaterial, level.bolts.length]} frustumCulled={false}>
                 <planeGeometry args={[0.9, 0.9]} />
             </instancedMesh>
@@ -102,7 +109,7 @@ export function PickupBursts() {
         toneMapped: false,
         color: palette.gold.clone().multiplyScalar(1.5),
     }), []);
-    const ring = useMemo(() => new THREE.MeshBasicMaterial({ color: palette.gold.clone().multiplyScalar(2), transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }), []);
+    const ring = useMemo(() => new THREE.MeshBasicMaterial({ color: palette.gold.clone().multiplyScalar(2), transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true }), []);
     const slots = useMemo(() => Array.from({ length: BURST_POOL }, () => ({ flash: material.clone(), halo: ring.clone() })), [material, ring]);
 
     useFrame((state, delta) => {
@@ -118,7 +125,9 @@ export function PickupBursts() {
         group.children.forEach((child, i) => {
             const life = Math.min(1, lives.current[i] + delta / 0.45);
             lives.current[i] = life;
-            child.visible = life < 1;
+            // Spent ones are fully transparent: drawing them while the title loads
+            // compiles their shader then, not at the first pickup.
+            child.visible = life < 1 || !fx.warm;
             if (!child.visible) return;
             child.quaternion.copy(state.camera.quaternion);
             const [flash, halo] = child.children as THREE.Mesh[];
@@ -145,39 +154,34 @@ export function PickupBursts() {
     );
 }
 
-/** Launch pads: hazard-striped plates with an updraft glow. */
+/** Launch pads: arrowed plates with an updraft glow. */
 export function JumpPads({ level }: { level: Level }) {
     const beams = useRef<THREE.Group>(null);
-    const beam = useMemo(() => new THREE.MeshBasicMaterial({
-        color: palette.gold.clone().multiplyScalar(1.4),
-        transparent: true,
-        opacity: 0.18,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        toneMapped: false,
-        side: THREE.DoubleSide,
-    }), []);
-    useFrame((state) => {
-        beams.current?.children.forEach((child) => {
-            child.scale.y = 1 + Math.sin(state.clock.elapsedTime * 4) * 0.08;
+    const beam = useMemo(() => shaftMaterial(palette.gold, 0.3), []);
+    useFrame(() => {
+        if (useGame.getState().reducedMotion) return;
+        // Rings riding the updraft, shrinking as they climb.
+        beams.current?.children.forEach((pad) => {
+            pad.children.slice(-UPDRAFT_RINGS).forEach((ring, i) => {
+                const rise = (holoTime.value * 0.7 + i / UPDRAFT_RINGS) % 1;
+                ring.position.y = 0.1 + rise * 2;
+                ring.scale.setScalar(1 - rise * rise);
+            });
         });
     });
     return (
         <group ref={beams}>
             {level.pads.map((pad) => (
                 <group key={pad.id} position={[pad.x, 0, pad.z]}>
-                    <mesh material={sharedMaterials.metalLight} position={[0, 0.04, 0]}>
-                        <boxGeometry args={[1.3, 0.08, 1.3]} />
+                    <KitProp prop="pad" materials={padMaterials} />
+                    <mesh material={beam} position={[0, 1.2, 0]}>
+                        <cylinderGeometry args={[0.62, 0.5, 2.3, 32, 1, true]} />
                     </mesh>
-                    <mesh material={sharedMaterials.glowGold} position={[0, 0.085, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-                        <ringGeometry args={[0.42, 0.52, 4, 1, Math.PI / 4]} />
-                    </mesh>
-                    <mesh material={sharedMaterials.glowGold} position={[0, 0.085, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-                        <ringGeometry args={[0.18, 0.24, 4, 1, Math.PI / 4]} />
-                    </mesh>
-                    <mesh material={beam} position={[0, 0.9, 0]}>
-                        <cylinderGeometry args={[0.5, 0.6, 1.7, 4, 1, true, Math.PI / 4]} />
-                    </mesh>
+                    {Array.from({ length: UPDRAFT_RINGS }, (_, i) => (
+                        <mesh key={i} material={sharedMaterials.glowGold} position={[0, 0.4 + i * 0.5, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                            <torusGeometry args={[0.46, 0.012, 6, 40]} />
+                        </mesh>
+                    ))}
                 </group>
             ))}
         </group>
