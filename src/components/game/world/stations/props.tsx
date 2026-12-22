@@ -6,14 +6,14 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { useGame } from "@/components/game/state/store";
 import { HoloPanel } from "@/components/game/world/HoloPanel";
-import { beamMaterial, holoTime, palette, sharedMaterials } from "@/components/game/world/materials";
+import { holoTime, palette, shaftMaterial, sharedMaterials } from "@/components/game/world/materials";
 import type { Painter } from "@/components/game/world/paint";
 
 type GroupProps = ThreeElements["group"];
 
 /** A floor projector: base, glowing lens, and a soft beam up to its hologram. */
 export function Projector({ height = 1.2, radius = 0.42, color = palette.cyan, ...group }: GroupProps & { height?: number; radius?: number; color?: THREE.Color }) {
-    const beam = useMemo(() => beamMaterial(color, 0.16), [color]);
+    const beam = useMemo(() => shaftMaterial(color, 0.4), [color]);
     const lens = useMemo(() => new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(2.4), toneMapped: false }), [color]);
     return (
         <group {...group}>

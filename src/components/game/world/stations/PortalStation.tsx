@@ -7,6 +7,7 @@ import { usePortfolio } from "@/components/PortfolioProvider";
 import type { Level } from "@/components/game/level/level";
 import { fx, type RobotDriver } from "@/components/game/state/runtime";
 import { useGame } from "@/components/game/state/store";
+import { Cull } from "@/components/game/world/Cull";
 import { HoloPanel } from "@/components/game/world/HoloPanel";
 import { holoTime, palette, sharedMaterials } from "@/components/game/world/materials";
 import { paintContactBadge, paintPortalSign, type ContactGlyph } from "@/components/game/world/paint";
@@ -38,8 +39,8 @@ function swirlMaterial() {
                 float core = 1.0 - smoothstep(0.0, 1.0, r);
                 vec3 cyan = vec3(0.18, 0.89, 1.0);
                 vec3 violet = vec3(0.62, 0.38, 1.0);
-                vec3 color = mix(violet, cyan, swirl) * (0.35 + 0.65 * ripple) * (0.6 + core * 1.6) * (1.0 + charge);
-                color += vec3(0.9, 1.0, 1.0) * pow(core, 5.0) * (0.7 + charge);
+                vec3 color = mix(violet, cyan, swirl) * (0.35 + 0.65 * ripple) * (0.55 + core * 1.1) * (1.0 + charge * 0.35);
+                color += vec3(0.9, 1.0, 1.0) * pow(core, 5.0) * (0.7 + charge * 0.3);
                 float alpha = 1.0 - smoothstep(0.86, 1.0, r);
                 gl_FragColor = vec4(color * alpha, alpha);
                 #include <colorspace_fragment>
@@ -142,7 +143,6 @@ export function PortalStation({ level }: { level: Level }) {
             <mesh material={swirl} position={[0, RING_Y, 0.02]}>
                 <circleGeometry args={[1.84, 64]} />
             </mesh>
-            <pointLight position={[0, RING_Y, 1.4]} color={palette.cyan} intensity={14} distance={9} decay={2} />
 
             {/* Landing ring on the floor */}
             <mesh ref={floorRing} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 2.6]} material={sharedMaterials.glowMint}>
@@ -153,20 +153,23 @@ export function PortalStation({ level }: { level: Level }) {
                 <meshBasicMaterial map={radialTexture("rgba(111,211,180,0.45)", "rgba(111,211,180,0)")} transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
             </mesh>
 
-            <HoloPanel width={2.5} height={0.5} paint={sign} position={[0, 4.84, 0.3]} resolution={260} />
+            {/* The gate itself is the landmark at the end of the corridor and is always drawn. */}
+            <Cull z={z}>
+                <HoloPanel width={2.5} height={0.5} paint={sign} position={[0, 4.84, 0.3]} resolution={260} />
 
-            <group ref={badgeGroup}>
-                {badges.map((badge) => (
-                    <HoloPanel key={badge.label} width={0.72} height={0.84} paint={badge.paint} resolution={260} position={[0, RING_Y, 0.7]} />
-                ))}
-            </group>
-
-            {/* Two hologram bots cheering either side of the gate */}
-            {[-1, 1].map((side) => (
-                <group key={side} position={[side * 2.55, 0, 1.6]} rotation={[0, -side * 0.5, 0]} scale={0.75}>
-                    <Robot driver={cheer} hologram />
+                <group ref={badgeGroup}>
+                    {badges.map((badge) => (
+                        <HoloPanel key={badge.label} width={0.72} height={0.84} paint={badge.paint} resolution={260} position={[0, RING_Y, 0.7]} />
+                    ))}
                 </group>
-            ))}
+
+                {/* Two hologram bots cheering either side of the gate */}
+                {[-1, 1].map((side) => (
+                    <group key={side} position={[side * 2.55, 0, 1.6]} rotation={[0, -side * 0.5, 0]} scale={0.75}>
+                        <Robot driver={cheer} hologram />
+                    </group>
+                ))}
+            </Cull>
 
             <Confetti />
         </group>

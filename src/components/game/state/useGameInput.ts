@@ -81,6 +81,8 @@ export function useGameInput() {
 
         const onKeyUp = (event: KeyboardEvent) => {
             input.keys.delete(event.code);
+            // macOS sends no keyup for keys released while Command is down.
+            if (event.key === "Meta") input.keys.clear();
         };
 
         // A key released while the window had no focus never sends keyup.

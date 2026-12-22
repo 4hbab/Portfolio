@@ -12,9 +12,10 @@ displays are the portfolio (About → Experience → Tech Stack → Projects →
 |-------|----------|-------|---------|
 | Move | `WASD` / arrows | Left stick | Left stick |
 | Jump (hold to hover) | `Space` | Jump button | A |
-| Boost | `Shift` | — | — |
+| Boost | `Shift` | Hold Boost | RB / RT |
 | Inspect / close | `E` or `Enter` / `Esc` | Tap the prompt | X / B |
 | Fast travel | Click a section in the progress bar | Tap it | — |
+| Start | `Enter` | Start button | A / Start |
 
 - **Content-driven.** Stations, racks, booths, metrics and trivia are generated from `PortfolioContent`
   (`src/components/game/level/`), so studio edits appear in the corridor too. Only the game's own voice
@@ -24,8 +25,9 @@ displays are the portfolio (About → Experience → Tech Stack → Projects →
 - **Readable and accessible.** In-world displays are signage; inspecting opens a real DOM dialog (focus-trapped,
   `Esc` to close). Section changes and prompts are announced to screen readers. "Skip to classic portfolio view"
   is the first focusable element; the choice is remembered, and no-WebGL browsers are offered the classic page.
-- **Reduced motion** cuts camera easing, shake and bobbing; **quality** drops to a battery-saver preset (no bloom,
-  lower DPR) automatically when the frame rate is low, or from the settings dialog.
+- **Reduced motion** cuts camera easing, shake and bobbing; **quality** steps down automatically when the frame rate is
+  low: first the resolution, then a battery-saver preset (no bloom, fewer lights). A choice made in the settings
+  dialog is remembered.
 
 ```
 src/components/game/

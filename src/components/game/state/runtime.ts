@@ -1,10 +1,22 @@
-import { Vector3 } from "three";
-
 /**
  * Per-frame state, mutated in place by the frame loop and the input
  * listeners. Kept out of React and out of the store on purpose: writing these
  * sixty times a second must never schedule a render.
  */
+
+/**
+ * A mutable point. Not THREE.Vector3: the shell and HUD import this module, and
+ * one `three` import here would put the whole library in the first page load.
+ */
+class Vec3 {
+    constructor(public x = 0, public y = 0, public z = 0) {}
+
+    set(x: number, y: number, z: number) {
+        this.x = x;
+        this.y = y;
+        this.z = z;
+    }
+}
 
 export type RobotMode = "idle" | "walk" | "wave" | "dance" | "boost";
 
@@ -25,8 +37,8 @@ export interface RobotDriver {
 }
 
 export const player = {
-    position: new Vector3(0, 0, 2),
-    velocity: new Vector3(),
+    position: new Vec3(0, 0, 2),
+    velocity: new Vec3(),
     /** Facing, radians about Y; π faces down the corridor (-Z). */
     yaw: Math.PI,
     hoverTime: 0,
@@ -49,6 +61,8 @@ export const input = {
     joyY: 0,
     /** Held by the touch jump button. */
     touchJump: false,
+    /** Held by the touch boost button. */
+    touchBoost: false,
     jumpQueued: false,
     interactQueued: false,
 };
@@ -68,6 +82,7 @@ export function clearInput() {
     input.joyX = 0;
     input.joyY = 0;
     input.touchJump = false;
+    input.touchBoost = false;
     input.jumpQueued = false;
     input.interactQueued = false;
 }
@@ -90,7 +105,7 @@ export function readAxes(): { x: number; y: number; boost: boolean; jumpHeld: bo
     return {
         x,
         y,
-        boost: input.keys.has("ShiftLeft") || input.keys.has("ShiftRight"),
+        boost: input.keys.has("ShiftLeft") || input.keys.has("ShiftRight") || input.touchBoost,
         jumpHeld: input.keys.has("Space") || input.touchJump,
     };
 }
@@ -105,4 +120,9 @@ export const fx = {
     snapCamera: false,
     /** Seconds of confetti left at the portal. */
     confetti: 0,
+    /**
+     * Set once the first full frames are drawn. Distance culling waits for it,
+     * so every shader and texture is on the GPU before Start unlocks.
+     */
+    warm: false,
 };

@@ -16,6 +16,8 @@ class SoundEngine {
     private noiseBuffer: AudioBuffer | null = null;
     private enabled = false;
     private servoLevel = 0;
+    /** Resuming takes a moment; the sound that goes with the gesture may queue until then. */
+    private startingUntil = 0;
     private blipTimer: ReturnType<typeof setTimeout> | null = null;
 
     get on() {
@@ -28,6 +30,7 @@ class SoundEngine {
         if (!this.ctx) this.build();
         if (!this.ctx || !this.master) return;
         void this.ctx.resume();
+        this.startingUntil = performance.now() + 250;
         this.enabled = true;
         this.master.gain.cancelScheduledValues(this.ctx.currentTime);
         this.master.gain.setTargetAtTime(0.9, this.ctx.currentTime, 0.15);
@@ -158,8 +161,21 @@ class SoundEngine {
         }, 4000 + Math.random() * 7000);
     }
 
+    /** Suspended audio has a frozen clock: anything queued then would all play at once later. */
+    private get audible() {
+        return this.enabled && (this.ctx?.state === "running" || performance.now() < this.startingUntil);
+    }
+
+    /**
+     * Retries audio the browser blocked, e.g. when the tour was started from a
+     * gamepad, which does not count as a user gesture. Call from one that does.
+     */
+    unlock() {
+        if (this.enabled && this.ctx?.state === "suspended") void this.ctx.resume();
+    }
+
     private tone(frequency: number, duration: number, type: Wave, gain: number, delay = 0, slideTo?: number, bus = this.sfxBus) {
-        if (!this.enabled || !this.ctx || !bus) return;
+        if (!this.audible || !this.ctx || !bus) return;
         const ctx = this.ctx;
         const at = ctx.currentTime + delay;
         const osc = ctx.createOscillator();
@@ -176,7 +192,7 @@ class SoundEngine {
     }
 
     private noise(duration: number, frequency: number, gain: number, delay = 0, type: BiquadFilterType = "bandpass") {
-        if (!this.enabled || !this.ctx || !this.sfxBus || !this.noiseBuffer) return;
+        if (!this.audible || !this.ctx || !this.sfxBus || !this.noiseBuffer) return;
         const ctx = this.ctx;
         const at = ctx.currentTime + delay;
         const src = ctx.createBufferSource();

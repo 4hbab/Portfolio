@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { CORRIDOR, type Level, type StationKind } from "@/components/game/level/level";
+import { CORRIDOR, assignLights, type Level, type StationKind } from "@/components/game/level/level";
 import { player } from "@/components/game/state/runtime";
 import { useGame } from "@/components/game/state/store";
-import { holoTime, palette } from "@/components/game/world/materials";
+import { FOG_DENSITY, holoTime, palette } from "@/components/game/world/materials";
 import { radialTexture } from "@/components/game/world/textures";
 
 const BACKGROUND = new THREE.Color("#04070d");
@@ -27,7 +27,7 @@ export function SceneSetup() {
         scene.environment = envMap;
         scene.environmentIntensity = 0.32;
         scene.background = BACKGROUND;
-        scene.fog = new THREE.FogExp2(BACKGROUND, 0.034);
+        scene.fog = new THREE.FogExp2(BACKGROUND, FOG_DENSITY);
         return () => {
             scene.environment = null;
             scene.fog = null;
@@ -68,13 +68,19 @@ const LIGHT_COLOR: Partial<Record<StationKind, THREE.Color>> = {
     portal: palette.cyan,
 };
 
+const LIGHT_INTENSITY = 16;
+
 /**
  * A fixed pool of point lights that sit at the stations nearest the bot. The
- * corridor reads as lit everywhere, but the shader only ever pays for four
- * lights, and the count never changes, so nothing recompiles.
+ * corridor reads as lit everywhere, but the shader only ever pays for `slots`
+ * lights, and the count never changes, so nothing recompiles. A light that
+ * moves to another station fades out first instead of sliding there.
  */
-export function LightPool({ level }: { level: Level }) {
+export function LightPool({ level, slots }: { level: Level; slots: number }) {
     const lights = useRef<(THREE.PointLight | null)[]>([]);
+    /** The anchor each light is lit at, and the one it should be at. */
+    const placed = useRef<number[]>(Array(slots).fill(-1));
+    const wanted = useRef<number[]>(Array(slots).fill(-1));
     const fill = useRef<THREE.PointLight>(null);
     const anchors = useMemo(
         () => level.stations.map((station) => ({
@@ -84,19 +90,25 @@ export function LightPool({ level }: { level: Level }) {
         [level.stations],
     );
     const order = useMemo(() => anchors.map((_, i) => i), [anchors]);
+    // New content moves the stations, so an index no longer means the same spot.
+    useLayoutEffect(() => {
+        placed.current.fill(-1);
+    }, [anchors]);
 
     useFrame((_, delta) => {
         const z = player.position.z;
         order.sort((a, b) => Math.abs(anchors[a].position.z - z) - Math.abs(anchors[b].position.z - z));
+        assignLights(wanted.current, order.slice(0, slots));
         lights.current.forEach((light, slot) => {
             if (!light) return;
-            const anchor = anchors[order[slot]];
-            if (!anchor) {
-                light.intensity = 0;
-                return;
-            }
-            light.position.lerp(anchor.position, 1 - Math.exp(-8 * delta));
-            light.color.lerp(anchor.color, 1 - Math.exp(-6 * delta));
+            const settled = placed.current[slot] === wanted.current[slot];
+            light.intensity = THREE.MathUtils.damp(light.intensity, settled && placed.current[slot] !== -1 ? LIGHT_INTENSITY : 0, settled ? 5 : 14, delta);
+            if (settled || light.intensity > 0.4) return;
+            placed.current[slot] = wanted.current[slot];
+            const anchor = anchors[placed.current[slot]];
+            if (!anchor) return;
+            light.position.copy(anchor.position);
+            light.color.copy(anchor.color);
         });
         if (fill.current) {
             fill.current.position.set(player.position.x + 1.4, player.position.y + 2.4, player.position.z + 2.4);
@@ -105,13 +117,13 @@ export function LightPool({ level }: { level: Level }) {
 
     return (
         <>
-            {[0, 1, 2, 3].map((slot) => (
+            {Array.from({ length: slots }, (_, slot) => (
                 <pointLight
                     key={slot}
                     ref={(light) => {
                         lights.current[slot] = light;
                     }}
-                    intensity={16}
+                    intensity={0}
                     distance={11}
                     decay={1.6}
                 />

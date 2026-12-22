@@ -39,6 +39,42 @@ function rng(seed: number) {
     };
 }
 
+/**
+ * A normal map read from a drawn texture's brightness, so seams, slots and
+ * rivets catch the light instead of being painted on. Wraps at the edges.
+ */
+function normalFrom(key: string, source: THREE.Texture, strength: number) {
+    const hit = cache.get(key);
+    if (hit) return hit;
+    const image = source.image as HTMLCanvasElement;
+    const { width, height } = image;
+    const { element, ctx } = canvas(width, height);
+    ctx.drawImage(image, 0, 0);
+    const pixels = ctx.getImageData(0, 0, width, height);
+    const data = pixels.data;
+    const level = new Float32Array(width * height);
+    for (let i = 0; i < level.length; i++) level[i] = (data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]) / 765;
+    for (let y = 0; y < height; y++) {
+        const above = ((y + height - 1) % height) * width;
+        const below = ((y + 1) % height) * width;
+        for (let x = 0; x < width; x++) {
+            const dx = (level[y * width + ((x + width - 1) % width)] - level[y * width + ((x + 1) % width)]) * strength;
+            const dy = (level[below + x] - level[above + x]) * strength;
+            const scale = 127 / Math.hypot(dx, dy, 1);
+            const i = (y * width + x) * 4;
+            data[i] = 128 + dx * scale;
+            data[i + 1] = 128 + dy * scale;
+            data[i + 2] = 128 + scale;
+            data[i + 3] = 255;
+        }
+    }
+    ctx.putImageData(pixels, 0, 0);
+    return finish(key, element, [1, 1], false);
+}
+
+export const hullNormal = () => normalFrom("hull-normal", hullTexture(), 7);
+export const gratingNormal = () => normalFrom("grating-normal", gratingTexture(), 6);
+
 /** Dark hull plating: seams, rivets and faint wear. One tile = one rib bay. */
 export function hullTexture() {
     const key = "hull";
@@ -153,6 +189,28 @@ export function radialTexture(inner = "rgba(255,255,255,1)", outer = "rgba(255,2
     gradient.addColorStop(1, outer);
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, size, size);
+    // A second pass squares the falloff; a single linear one shows its edge.
+    ctx.globalCompositeOperation = "destination-in";
+    const falloff = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    falloff.addColorStop(0, "#fff");
+    falloff.addColorStop(1, "transparent");
+    ctx.fillStyle = falloff;
+    ctx.fillRect(0, 0, size, size);
+    return finish(key, element);
+}
+
+/** Vertical falloff for light shafts; black adds nothing when blended additively. */
+export function beamTexture() {
+    const key = "beam";
+    const hit = cache.get(key);
+    if (hit) return hit;
+    const { element, ctx } = canvas(4, 128);
+    const gradient = ctx.createLinearGradient(0, 128, 0, 0);
+    gradient.addColorStop(0, "#ffffff");
+    gradient.addColorStop(0.35, "#777777");
+    gradient.addColorStop(1, "#000000");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 4, 128);
     return finish(key, element);
 }
 

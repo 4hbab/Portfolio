@@ -1,6 +1,6 @@
 "use client";
 
-import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Component, type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { usePortfolio } from "@/components/PortfolioProvider";
 import { sound } from "@/components/game/audio/sound";
@@ -13,17 +13,36 @@ import { buildLevel, stationById } from "@/components/game/level/level";
 import { clearInput, resetRuntime } from "@/components/game/state/runtime";
 import { resetGame, useGame } from "@/components/game/state/store";
 import { useGameInput } from "@/components/game/state/useGameInput";
-import { classicHref, rememberView, SOUND_KEY } from "@/components/game/viewPreference";
+import { classicHref, QUALITY_KEY, rememberView, SOUND_KEY } from "@/components/game/viewPreference";
 
 // three.js and the scene only ever run in the browser, in their own chunk.
 const GameCanvas = dynamic(() => import("@/components/game/world/GameCanvas"), { ssr: false });
 
+/** A scene that fails to load or to create its renderer ends the tour, not the page. */
+class SceneBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
+    state = { failed: false };
+
+    static getDerivedStateFromError() {
+        return { failed: true };
+    }
+
+    componentDidCatch(error: unknown) {
+        console.error("The 3D tour could not start.", error);
+        this.props.onError();
+    }
+
+    render() {
+        return this.state.failed ? null : this.props.children;
+    }
+}
+
 let webglSupport: Support | null = null;
+/** three.js needs WebGL 2; a WebGL 1 context is not enough. */
 function detectWebGL(): Support {
     if (webglSupport) return webglSupport;
     try {
         const canvas = document.createElement("canvas");
-        const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+        const gl = canvas.getContext("webgl2");
         webglSupport = gl ? "ok" : "none";
         gl?.getExtension("WEBGL_lose_context")?.loseContext();
     } catch {
@@ -47,7 +66,7 @@ function useMedia(query: string, serverValue = false) {
 }
 
 /** Screen-reader narration: section changes and what can be done here. */
-function Announcer() {
+function Announcer({ touch }: { touch: boolean }) {
     const announcement = useGame((s) => s.announcement);
     const level = useGame((s) => s.level);
     const active = useGame((s) => s.activeStation);
@@ -55,7 +74,7 @@ function Announcer() {
     return (
         <>
             <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
-            <p className="sr-only" aria-live="polite">{station ? `${station.title} nearby. Press E to ${station.prompt.toLowerCase()}.` : ""}</p>
+            <p className="sr-only" aria-live="polite">{station ? `${station.title} nearby. ${touch ? "Tap the prompt" : "Press E"} to ${station.prompt.toLowerCase()}.` : ""}</p>
         </>
     );
 }
@@ -90,6 +109,7 @@ export function GameShell() {
     useEffect(() => {
         try {
             if (localStorage.getItem(SOUND_KEY) === "on") useGame.getState().setSound(true);
+            if (localStorage.getItem(QUALITY_KEY) === "low") useGame.getState().setQuality("low");
         } catch {
             // No storage, no memory of the choice; sound stays off.
         }
@@ -105,9 +125,14 @@ export function GameShell() {
         });
         const onVisibility = () => sound.setHidden(document.hidden);
         document.addEventListener("visibilitychange", onVisibility);
+        const unlock = () => sound.unlock();
+        window.addEventListener("pointerdown", unlock);
+        window.addEventListener("keydown", unlock);
         return () => {
             unsubscribe();
             document.removeEventListener("visibilitychange", onVisibility);
+            window.removeEventListener("pointerdown", unlock);
+            window.removeEventListener("keydown", unlock);
             sound.disable();
         };
     }, []);
@@ -153,14 +178,18 @@ export function GameShell() {
                 Skip to classic portfolio view
             </a>
             <div className="game-stage" aria-hidden>
-                {support === "ok" && !lost && <GameCanvas onReady={onReady} onContextLost={onContextLost} />}
+                {support === "ok" && !lost && (
+                    <SceneBoundary onError={onContextLost}>
+                        <GameCanvas onReady={onReady} onContextLost={onContextLost} />
+                    </SceneBoundary>
+                )}
             </div>
             <div className="game-overlay" aria-hidden />
             <Hud touch={touch} />
             {touch && <TouchControls />}
             <InspectDialog onClosed={returnFocus} />
-            <BootScreen support={support} ready={ready} lost={lost} onStart={start} />
-            <Announcer />
+            <BootScreen support={support} ready={ready} lost={lost} touch={touch} onStart={start} />
+            <Announcer touch={touch} />
             <noscript>
                 <div className="boot-noscript">
                     The 3D tour needs JavaScript. <a href={classicHref}>Open the classic portfolio</a>.

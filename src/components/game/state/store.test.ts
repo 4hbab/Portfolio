@@ -50,13 +50,24 @@ describe("game store", () => {
         expect(useGame.getState().triviaAnswers).toEqual({ q1: 0 });
     });
 
-    it("wins at the portal with every section cleared", () => {
+    it("does not clear sections that fast travel skipped", () => {
         useGame.getState().start();
+        useGame.getState().enterSection("projects", false);
+        expect(useGame.getState().section).toBe("projects");
+        expect(useGame.getState().completed).toEqual([]);
+        // Walking on from there clears only what was walked.
+        useGame.getState().enterSection("contact");
+        expect(useGame.getState().completed).toEqual(["projects"]);
+    });
+
+    it("wins at the portal with every walked section cleared", () => {
+        useGame.getState().start();
+        useGame.getState().enterSection("contact");
         useGame.getState().win();
         const state = useGame.getState();
         expect(state.phase).toBe("victory");
         expect(state.dialog).toBe("portal");
-        expect(state.completed).toEqual(expect.arrayContaining(["projects", "contact"]));
+        expect(state.completed).toEqual(["about", "experience", "tech", "projects", "contact"]);
     });
 
     it("keeps pickups that survive a content republish", () => {
