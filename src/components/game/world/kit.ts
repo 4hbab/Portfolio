@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { fetchKit } from "@/components/game/world/kitFile";
 
 /**
  * The prop kit: every modelled asset in the tour, built by `npm run models`
@@ -82,10 +84,7 @@ let loading: Promise<void> | null = null;
 /** Downloads the kit once. The canvas waits for this, so parts are there for every component in it. */
 export function loadKit() {
     loading ??= (async () => {
-        // Bundled, so the file gets a content hash and the site's base path.
-        const response = await fetch(new URL("../assets/kit.glb", import.meta.url));
-        if (!response.ok) throw new Error(`The model kit did not load (${response.status})`);
-        kit = readKit(await response.arrayBuffer());
+        kit = readKit(await fetchKit());
     })();
     return loading;
 }
@@ -94,5 +93,19 @@ export function loadKit() {
 export function kitPart<P extends Prop>(prop: P, finish: Finish<P>) {
     const geometry = kit?.get(`${prop}_${String(finish)}`);
     if (!geometry) throw new Error(`The model kit has no ${prop}_${String(finish)}`);
+    return geometry;
+}
+
+const merged = new Map<string, THREE.BufferGeometry>();
+
+/** Several parts of one prop as a single geometry, for finishes that share a material. Shared like `kitPart`. */
+export function kitParts<P extends Prop>(prop: P, finishes: readonly Finish<P>[]) {
+    if (finishes.length === 1) return kitPart(prop, finishes[0]);
+    const key = `${prop}_${finishes.join("+")}`;
+    let geometry = merged.get(key);
+    if (!geometry) {
+        geometry = mergeGeometries(finishes.map((finish) => kitPart(prop, finish)));
+        merged.set(key, geometry);
+    }
     return geometry;
 }

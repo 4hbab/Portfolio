@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useRef } from "react";
-import { useFrame, type ThreeElements } from "@react-three/fiber";
+import type { ThreeElements } from "@react-three/fiber";
 import * as THREE from "three";
 import { useGame } from "@/components/game/state/store";
+import { useVisibleFrame } from "@/components/game/world/Cull";
 import { HoloPanel } from "@/components/game/world/HoloPanel";
 import { KitProp } from "@/components/game/world/KitProp";
 import { glow, holoTime, palette, shaftMaterial, sharedMaterials } from "@/components/game/world/materials";
@@ -28,7 +29,7 @@ export function Projector({ height = 1.2, radius = 0.42, color = palette.cyan, .
 /** A spinning gear, the corridor's recurring decoration. */
 export function Gear({ radius = 0.32, speed = 0.8, ...group }: GroupProps & { radius?: number; speed?: number }) {
     const ref = useRef<THREE.Group>(null);
-    useFrame((_, delta) => {
+    useVisibleFrame((_, delta) => {
         if (ref.current && !useGame.getState().reducedMotion) ref.current.rotation.z += delta * speed;
     });
     return (
@@ -43,7 +44,7 @@ export function Gear({ radius = 0.32, speed = 0.8, ...group }: GroupProps & { ra
 /** A gold cup on a stem, for the trophy pedestal and the trophy case. */
 export function Trophy({ spin = true, ...group }: GroupProps & { spin?: boolean }) {
     const ref = useRef<THREE.Group>(null);
-    useFrame((_, delta) => {
+    useVisibleFrame((_, delta) => {
         if (spin && ref.current && !useGame.getState().reducedMotion) ref.current.rotation.y += delta * 0.9;
     });
     return (
@@ -82,7 +83,7 @@ export function ArcadeCabinet({ screen, marquee, stationId, accent = palette.vio
 /** A hologram that bobs and slowly turns above a projector. */
 export function Hover({ amplitude = 0.06, speed = 1.2, turn = 0, children, ...group }: GroupProps & { amplitude?: number; speed?: number; turn?: number }) {
     const ref = useRef<THREE.Group>(null);
-    useFrame((_, delta) => {
+    useVisibleFrame((_, delta) => {
         if (!ref.current || useGame.getState().reducedMotion) return;
         ref.current.position.y = Math.sin(holoTime.value * speed) * amplitude;
         ref.current.rotation.y += delta * turn;

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import "@/components/game/world/lightCutoff";
 import { beamTexture } from "@/components/game/world/textures";
 
 /** The scene's exponential fog; custom shaders apply the same one by hand. */
@@ -96,7 +97,12 @@ export function hologramMaterial(map: THREE.Texture, { intensity = 1.15, fogDens
     });
 }
 
-/** Additive, view-facing-ish glow used for projector beams and hologram figures. */
+/**
+ * Additive, view-facing-ish glow used for projector beams and hologram figures.
+ * Without `forceSinglePass` three.js draws a double-sided transparent mesh
+ * twice and invalidates its material both times, every frame. Added light looks
+ * the same in any order, so one pass is enough.
+ */
 export function beamMaterial(color: THREE.Color, opacity = 0.25) {
     return new THREE.MeshBasicMaterial({
         color: color.clone().multiplyScalar(1.6),
@@ -106,6 +112,7 @@ export function beamMaterial(color: THREE.Color, opacity = 0.25) {
         depthWrite: false,
         toneMapped: false,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
     });
 }
 
@@ -120,6 +127,11 @@ function buttonMaterial(color: string) {
     return new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.6, roughness: 0.35 });
 }
 
+/**
+ * Never give one of these to an InstancedMesh: clone it. Instancing needs its
+ * own shader, and a material shown both ways swaps between the two, rebuilding
+ * its shader parameters on every switch in every frame.
+ */
 export const sharedMaterials = {
     metal: new THREE.MeshStandardMaterial({ color: "#1b212b", metalness: 0.75, roughness: 0.42 }),
     metalDark: new THREE.MeshStandardMaterial({ color: "#0f1319", metalness: 0.7, roughness: 0.55 }),

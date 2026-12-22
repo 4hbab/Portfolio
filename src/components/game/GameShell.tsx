@@ -13,6 +13,7 @@ import { buildLevel, stationById } from "@/components/game/level/level";
 import { clearInput, resetRuntime } from "@/components/game/state/runtime";
 import { resetGame, useGame } from "@/components/game/state/store";
 import { useGameInput } from "@/components/game/state/useGameInput";
+import { fetchKit } from "@/components/game/world/kitFile";
 import { classicHref, QUALITY_KEY, rememberView, SOUND_KEY } from "@/components/game/viewPreference";
 
 // three.js and the scene only ever run in the browser, in their own chunk.
@@ -37,6 +38,8 @@ class SceneBoundary extends Component<{ onError: () => void; children: ReactNode
 }
 
 let webglSupport: Support | null = null;
+/** WebGL runs on the processor here: there is no graphics card, or it is blocked. */
+let softwareRendering = false;
 /** three.js needs WebGL 2; a WebGL 1 context is not enough. */
 function detectWebGL(): Support {
     if (webglSupport) return webglSupport;
@@ -44,6 +47,11 @@ function detectWebGL(): Support {
         const canvas = document.createElement("canvas");
         const gl = canvas.getContext("webgl2");
         webglSupport = gl ? "ok" : "none";
+        if (gl) {
+            const info = gl.getExtension("WEBGL_debug_renderer_info");
+            const renderer = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+            softwareRendering = /swiftshader|llvmpipe|softpipe|basic render/i.test(renderer);
+        }
         gl?.getExtension("WEBGL_lose_context")?.loseContext();
     } catch {
         webglSupport = "none";
@@ -104,12 +112,18 @@ export function GameShell() {
         useGame.getState().setReducedMotion(reducedMotion);
     }, [reducedMotion]);
 
+    useEffect(() => {
+        if (support === "ok") void fetchKit();
+    }, [support]);
+
     // Sound follows the store synchronously, so the toggle's click is the user
     // gesture the browser needs before audio may start. The choice persists.
     useEffect(() => {
         try {
             if (localStorage.getItem(SOUND_KEY) === "on") useGame.getState().setSound(true);
-            if (localStorage.getItem(QUALITY_KEY) === "low") useGame.getState().setQuality("low");
+            const quality = localStorage.getItem(QUALITY_KEY);
+            // Starting low beats finding out: switching later recompiles every shader mid-walk.
+            if (quality === "low" || (quality === null && softwareRendering)) useGame.getState().setQuality("low");
         } catch {
             // No storage, no memory of the choice; sound stays off.
         }

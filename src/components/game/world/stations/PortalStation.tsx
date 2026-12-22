@@ -214,7 +214,8 @@ function Confetti() {
             }
         }
         if (!s.active) {
-            if (points.current) points.current.visible = false;
+            // Drawn while the title loads, to compile its shader then; it is all in one far-off spot.
+            if (points.current) points.current.visible = !fx.warm;
             return;
         }
         fx.confetti -= delta;

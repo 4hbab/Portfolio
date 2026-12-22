@@ -1,10 +1,10 @@
 "use client";
 
 import { useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { RobotDriver } from "@/components/game/state/runtime";
+import { useVisibleFrame } from "@/components/game/world/Cull";
 import { KitProp } from "@/components/game/world/KitProp";
 import { beamMaterial, glow, palette } from "@/components/game/world/materials";
 
@@ -80,7 +80,7 @@ export function Robot({ driver, hologram = false }: { driver: RobotDriver; holog
 
     const anim = useRef({ phase: 0, walk: 0, air: 0, wave: 0, dance: 0, boost: 0, blinkAt: 2, sway: 0, swayVel: 0, look: 0 });
 
-    useFrame((state, rawDelta) => {
+    useVisibleFrame((state, rawDelta) => {
         const delta = Math.min(rawDelta, 1 / 20);
         const t = state.clock.elapsedTime;
         const a = anim.current;
