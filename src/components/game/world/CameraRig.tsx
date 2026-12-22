@@ -45,8 +45,15 @@ export function CameraRig() {
         if (game.phase === "boot") {
             // Title shot: in front of the bot, which sits to one side of the copy.
             const sway = game.reducedMotion ? 0 : Math.sin(t * 0.25) * 0.35;
-            desiredPosition.set(pos.x + 1.1 + sway, 1.25, pos.z + 3.6);
-            desiredTarget.set(pos.x + (portrait ? 0 : -1.15), portrait ? 1.35 : 0.95, pos.z);
+            if (portrait) {
+                // The copy fills the lower part of the screen; aim low to lift the bot above it.
+                // Any further back and the camera would be behind the dock wall.
+                desiredPosition.set(pos.x + 0.6 + sway, 1.0, pos.z + 5.2);
+                desiredTarget.set(pos.x, -1.1, pos.z);
+            } else {
+                desiredPosition.set(pos.x + 1.1 + sway, 1.25, pos.z + 3.6);
+                desiredTarget.set(pos.x - 1.15, 0.95, pos.z);
+            }
             fov = portrait ? 58 : 42;
             lambda = 2;
         } else if (inspected) {

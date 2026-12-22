@@ -7,7 +7,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Level } from "@/components/game/level/level";
 import { fx } from "@/components/game/state/runtime";
 import { useGame } from "@/components/game/state/store";
-import { palette, sharedMaterials } from "@/components/game/world/materials";
+import { holoTime, palette, shaftMaterial, sharedMaterials } from "@/components/game/world/materials";
 import { radialTexture } from "@/components/game/world/textures";
 
 /** A hex bolt: one merged geometry so every bolt is a single instance. */
@@ -26,6 +26,7 @@ function boltGeometry() {
 
 const dummy = new THREE.Object3D();
 const BURST_POOL = 10;
+const UPDRAFT_RINGS = 3;
 
 /** Every bolt in the corridor as one instanced mesh, spinning and bobbing. */
 export function Bolts({ level }: { level: Level }) {
@@ -43,7 +44,8 @@ export function Bolts({ level }: { level: Level }) {
     const takenAt = useRef(new Map<string, number>());
 
     useLayoutEffect(() => {
-        takenAt.current.clear();
+        // Bolts already taken stay gone: no second pop when the content reloads.
+        takenAt.current = new Map(Object.keys(useGame.getState().collected).map((id) => [id, -Infinity]));
     }, [level]);
 
     useFrame((state) => {
@@ -61,7 +63,10 @@ export function Bolts({ level }: { level: Level }) {
                 if (!takenAt.current.has(bolt.id)) takenAt.current.set(bolt.id, t);
                 const k = (t - at) / 0.28;
                 scale = k >= 1 ? 0 : 1 + Math.sin(k * Math.PI) * 0.6 - k;
-                lift = k * 0.9;
+                lift = Math.min(k, 1) * 0.9;
+            } else if (takenAt.current.size > 0) {
+                // Back in place after "Play again", ready to pop once more.
+                takenAt.current.delete(bolt.id);
             }
             const bob = reducedMotion ? 0 : Math.sin(t * 2.2 + i * 0.7) * 0.07;
             dummy.position.set(bolt.x, bolt.y + bob + lift, bolt.z);
@@ -148,18 +153,16 @@ export function PickupBursts() {
 /** Launch pads: hazard-striped plates with an updraft glow. */
 export function JumpPads({ level }: { level: Level }) {
     const beams = useRef<THREE.Group>(null);
-    const beam = useMemo(() => new THREE.MeshBasicMaterial({
-        color: palette.gold.clone().multiplyScalar(1.4),
-        transparent: true,
-        opacity: 0.18,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        toneMapped: false,
-        side: THREE.DoubleSide,
-    }), []);
-    useFrame((state) => {
-        beams.current?.children.forEach((child) => {
-            child.scale.y = 1 + Math.sin(state.clock.elapsedTime * 4) * 0.08;
+    const beam = useMemo(() => shaftMaterial(palette.gold, 0.3), []);
+    useFrame(() => {
+        if (useGame.getState().reducedMotion) return;
+        // Rings riding the updraft, shrinking as they climb.
+        beams.current?.children.forEach((pad) => {
+            pad.children.slice(-UPDRAFT_RINGS).forEach((ring, i) => {
+                const rise = (holoTime.value * 0.7 + i / UPDRAFT_RINGS) % 1;
+                ring.position.y = 0.1 + rise * 2;
+                ring.scale.setScalar(1 - rise * rise);
+            });
         });
     });
     return (
@@ -175,9 +178,14 @@ export function JumpPads({ level }: { level: Level }) {
                     <mesh material={sharedMaterials.glowGold} position={[0, 0.085, 0]} rotation={[-Math.PI / 2, 0, 0]}>
                         <ringGeometry args={[0.18, 0.24, 4, 1, Math.PI / 4]} />
                     </mesh>
-                    <mesh material={beam} position={[0, 0.9, 0]}>
-                        <cylinderGeometry args={[0.5, 0.6, 1.7, 4, 1, true, Math.PI / 4]} />
+                    <mesh material={beam} position={[0, 1.2, 0]}>
+                        <cylinderGeometry args={[0.62, 0.5, 2.3, 32, 1, true]} />
                     </mesh>
+                    {Array.from({ length: UPDRAFT_RINGS }, (_, i) => (
+                        <mesh key={i} material={sharedMaterials.glowGold} position={[0, 0.4 + i * 0.5, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                            <torusGeometry args={[0.46, 0.012, 6, 40]} />
+                        </mesh>
+                    ))}
                 </group>
             ))}
         </group>

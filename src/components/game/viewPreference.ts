@@ -7,6 +7,7 @@ import { publicPath } from "@/lib/site";
  */
 export const VIEW_KEY = "portfolio:view";
 export const SOUND_KEY = "portfolio:sound";
+export const QUALITY_KEY = "portfolio:quality";
 
 export const classicHref = publicPath("/classic/");
 export const gameHref = publicPath("/");
@@ -16,6 +17,15 @@ export function rememberView(view: "classic" | "game") {
         localStorage.setItem(VIEW_KEY, view);
     } catch {
         // Storage can be unavailable (private mode, blocked cookies); the link still works.
+    }
+}
+
+/** Only the visitor's own pick is kept, never an automatic drop. */
+export function rememberQuality(quality: "high" | "low") {
+    try {
+        localStorage.setItem(QUALITY_KEY, quality);
+    } catch {
+        // As above: the setting still applies for this visit.
     }
 }
 

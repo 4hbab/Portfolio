@@ -31,9 +31,10 @@ export const CORRIDOR = {
     walkHalf: 2.5,
     /** Centre height of wall displays. */
     panelY: 2.55,
-    /** Displays float just off the wall. */
-    panelX: 4.02,
+    /** Displays hang in front of the ribs, which would otherwise cut through them. */
+    panelX: 3.82,
     ribSpacing: 4,
+    ribDepth: 0.34,
 } as const;
 
 export type StationKind =
@@ -306,6 +307,62 @@ export function nearestStation(level: Level, x: number, z: number): Station | nu
         }
     }
     return best;
+}
+
+/** Half the stretch of wall each kind of station covers, along Z. */
+const WALL_HALF: Record<StationKind, number> = {
+    welcome: 1.6,
+    about: 2.6,
+    timeline: 4.2,
+    metrics: 2.4,
+    rack: 1.6,
+    skilltree: 2.5,
+    trivia: 1.0,
+    project: 1.8,
+    stats: 2.6,
+    portal: 0,
+};
+
+/** Where the structural ribs stand, leaving out those a bulkhead replaces. */
+export function ribPositions(level: Level): number[] {
+    const list: number[] = [];
+    for (let z = level.backZ - 1.5; z > level.endZ + 1; z -= CORRIDOR.ribSpacing) {
+        if (!level.sections.slice(1).some((section) => Math.abs(section.start - z) < 1.2)) list.push(z);
+    }
+    return list;
+}
+
+/** Width of a viewport in the hull; it fits between two ribs. */
+export const WINDOW = { width: 2.7, height: 1.7 } as const;
+
+/** Bays with nothing on the wall, where a viewport can look out. */
+export function windowSpots(level: Level): { side: -1 | 1; z: number }[] {
+    const spots: { side: -1 | 1; z: number }[] = [];
+    const half = WINDOW.width / 2 + 0.2;
+    const first = level.backZ - 1.5 - CORRIDOR.ribSpacing;
+    for (let rib = first; rib > level.portalZ + 1; rib -= CORRIDOR.ribSpacing) {
+        const z = rib + (CORRIDOR.ribSpacing + CORRIDOR.ribDepth) / 2;
+        if (level.sections.slice(1).some((section) => Math.abs(section.start - z) < half + 0.6)) continue;
+        for (const side of [-1, 1] as const) {
+            const covered = level.stations.some((s) => s.side === side && Math.abs(s.z - z) < WALL_HALF[s.kind] + half);
+            if (!covered) spots.push({ side, z });
+        }
+    }
+    return spots;
+}
+
+/**
+ * Keeps each light on its anchor while that anchor is still among the
+ * `nearest`, and hands freed lights to the newcomers. Assigning by rank
+ * instead would swap lights between stations every time the order changed.
+ * Mutates and returns `slots`; -1 is unassigned.
+ */
+export function assignLights(slots: number[], nearest: number[]): number[] {
+    const waiting = nearest.filter((anchor) => !slots.includes(anchor));
+    for (let i = 0; i < slots.length; i++) {
+        if (!nearest.includes(slots[i])) slots[i] = waiting.shift() ?? -1;
+    }
+    return slots;
 }
 
 export type Vec3Tuple = [number, number, number];

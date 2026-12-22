@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePortfolio } from "@/components/PortfolioProvider";
 import { useResumeDownload } from "@/components/resume/ResumeDownloadButton";
 import { sound } from "@/components/game/audio/sound";
@@ -8,9 +8,9 @@ import { gameCopy } from "@/components/game/config/gameCopy";
 import { keyMetrics, languageBreakdown, currentRole, skillUsage, topTags, totalStars } from "@/components/game/level/derive";
 import { MAX_BOOTHS, SECTION_IDS } from "@/components/game/level/level";
 import { buildTrivia, TRIVIA_REWARD } from "@/components/game/level/trivia";
-import { resetRuntime } from "@/components/game/state/runtime";
+import { fx, resetRuntime } from "@/components/game/state/runtime";
 import { masteryFor, resetGame, useGame } from "@/components/game/state/store";
-import { classicHref, rememberView } from "@/components/game/viewPreference";
+import { classicHref, rememberQuality, rememberView } from "@/components/game/viewPreference";
 import { BoltIcon, CheckIcon, ExternalIcon, PageIcon, PlayIcon } from "@/components/game/hud/icons";
 
 function Chips({ items, tone = "cyan" }: { items: readonly string[]; tone?: "cyan" | "violet" }) {
@@ -67,7 +67,7 @@ export function BriefingPanel() {
                     <tbody>
                         <tr><td>Move</td><td><kbd>W A S D</kbd> or arrows</td><td>Left stick</td></tr>
                         <tr><td>Jump · hold to hover</td><td><kbd>Space</kbd></td><td>Jump · A</td></tr>
-                        <tr><td>Boost</td><td><kbd>Shift</kbd></td><td>—</td></tr>
+                        <tr><td>Boost</td><td><kbd>Shift</kbd></td><td>Hold Boost · RB</td></tr>
                         <tr><td>Inspect</td><td><kbd>E</kbd> or <kbd>Enter</kbd></td><td>Tap prompt · X</td></tr>
                         <tr><td>Close</td><td><kbd>Esc</kbd> or <kbd>E</kbd></td><td>Close button · B</td></tr>
                         <tr><td>Jump to a section</td><td colSpan={2}>Select it in the progress bar</td></tr>
@@ -81,7 +81,10 @@ export function BriefingPanel() {
                     <span>Graphics</span>
                     <div className="segmented" role="group" aria-label="Graphics quality">
                         {(["high", "low"] as const).map((value) => (
-                            <button key={value} type="button" aria-pressed={quality === value} onClick={() => setQuality(value)}>
+                            <button key={value} type="button" aria-pressed={quality === value} onClick={() => {
+                                setQuality(value);
+                                rememberQuality(value);
+                            }}>
                                 {value === "high" ? "High" : "Battery saver"}
                             </button>
                         ))}
@@ -248,13 +251,23 @@ export function TriviaPanel() {
     const firstOpen = questions.findIndex((q) => !(q.id in answers));
     const [index, setIndex] = useState(firstOpen === -1 ? questions.length : firstOpen);
 
+    // "Next" unmounts the focused button; keep focus in the dialog, on what
+    // replaced it, so it is read out and Tab carries on from there.
+    const heading = useRef<HTMLElement>(null);
+    const shown = useRef(index);
+    useEffect(() => {
+        if (shown.current === index) return;
+        shown.current = index;
+        heading.current?.focus({ preventScroll: true });
+    }, [index]);
+
     const correctCount = questions.filter((q) => answers[q.id] === q.answer).length;
     if (questions.length === 0) return <p>The cabinet is warming up. Come back after the next content update.</p>;
 
     if (index >= questions.length) {
         return (
             <div className="panel-stack trivia-done">
-                <p className="trivia-score">{correctCount}/{questions.length}</p>
+                <p className="trivia-score" ref={heading as React.RefObject<HTMLParagraphElement>} tabIndex={-1}>{correctCount}/{questions.length}</p>
                 <p className="lead">
                     {correctCount === questions.length ? "Perfect run!" : "Run complete."} You earned {correctCount * TRIVIA_REWARD} bonus bolts.
                 </p>
@@ -277,7 +290,7 @@ export function TriviaPanel() {
             <p className="trivia-progress">
                 Question {index + 1} of {questions.length} · <BoltIcon className="inline size-4" /> +{TRIVIA_REWARD} per correct answer
             </p>
-            <h3 className="trivia-question">{question.prompt}</h3>
+            <h3 className="trivia-question" ref={heading as React.RefObject<HTMLHeadingElement>} tabIndex={-1}>{question.prompt}</h3>
             <div className="trivia-options" role="group" aria-label="Answers">
                 {question.options.map((option, i) => {
                     const state = !answered ? undefined : i === question.answer ? "right" : i === chosen ? "wrong" : "idle";
@@ -439,6 +452,9 @@ export function ContactPanel() {
                         const spawn = level?.spawnZ ?? 2;
                         resetGame({ sound: soundOn, quality, reducedMotion });
                         resetRuntime(spawn);
+                        // Cut to the title shot instead of flying back down the corridor.
+                        fx.snapCamera = true;
+                        fx.confetti = 0;
                     }}
                 >
                     Play again

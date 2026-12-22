@@ -725,3 +725,29 @@ export function paintMarquee(text: string, color = ink.violet): Painter {
         glowText(ctx, text.toUpperCase(), w / 2, h / 2 + 2, color, 16);
     };
 }
+
+/** Section number and arrows painted on the deck, read walking in. */
+export function paintDeckMark(number: number): Painter {
+    return (ctx, w, h) => {
+        ctx.clearRect(0, 0, w, h);
+        ctx.strokeStyle = ink.cyan;
+        ctx.lineWidth = w * 0.03;
+        for (let i = 0; i < 3; i++) {
+            const y = h * (0.1 + i * 0.11);
+            ctx.globalAlpha = 0.9 - i * 0.28;
+            ctx.beginPath();
+            ctx.moveTo(w * 0.32, y + h * 0.1);
+            ctx.lineTo(w * 0.5, y);
+            ctx.lineTo(w * 0.68, y + h * 0.1);
+            ctx.stroke();
+        }
+        ctx.globalAlpha = 0.75;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = font(700, h * 0.42);
+        ctx.fillStyle = ink.cyan;
+        ctx.fillText(String(number).padStart(2, "0"), w / 2, h * 0.7);
+        ctx.fillRect(w * 0.18, h * 0.93, w * 0.64, h * 0.018);
+        ctx.globalAlpha = 1;
+    };
+}

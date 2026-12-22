@@ -16,7 +16,7 @@ export type Support = "checking" | "ok" | "none";
  * has drawn its first frames. It is also where the tour ends up if the 3D view
  * can't run or its graphics context is lost: then it offers the classic view.
  */
-export function BootScreen({ support, ready, lost, onStart }: { support: Support; ready: boolean; lost: boolean; onStart: () => void }) {
+export function BootScreen({ support, ready, lost, touch, onStart }: { support: Support; ready: boolean; lost: boolean; touch: boolean; onStart: () => void }) {
     const { content } = usePortfolio();
     const phase = useGame((s) => s.phase);
     const soundOn = useGame((s) => s.sound);
@@ -47,6 +47,24 @@ export function BootScreen({ support, ready, lost, onStart }: { support: Support
         return () => window.removeEventListener("keydown", onKey);
     }, [canStart, phase, onStart]);
 
+    // So does A or Start on a gamepad, which sends no DOM events.
+    useEffect(() => {
+        if (!canStart || phase !== "boot") return;
+        // A button still down from before must be let go first.
+        let armed = false;
+        let frame = requestAnimationFrame(function poll() {
+            const pads = navigator.getGamepads?.() ?? [];
+            const down = Array.from(pads).some((pad) => pad?.buttons[0]?.pressed || pad?.buttons[9]?.pressed);
+            if (down && armed) {
+                onStart();
+                return;
+            }
+            if (!down) armed = true;
+            frame = requestAnimationFrame(poll);
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [canStart, phase, onStart]);
+
     if (phase !== "boot") return null;
 
     const role = currentRole(content);
@@ -71,7 +89,7 @@ export function BootScreen({ support, ready, lost, onStart }: { support: Support
                     <div className="boot-warning" role="alert">
                         <p>
                             {lost
-                                ? "The 3D view stopped responding (the graphics context was lost)."
+                                ? "The 3D view stopped working on this device."
                                 : "This browser can’t run the 3D tour (WebGL is unavailable or turned off)."}
                         </p>
                         <a ref={classicLink} href={classicHref} className="boot-start" onClick={() => rememberView("classic")}>
@@ -84,7 +102,7 @@ export function BootScreen({ support, ready, lost, onStart }: { support: Support
                             <button ref={startButton} type="button" className="boot-start" disabled={!canStart} onClick={onStart} aria-describedby="boot-status">
                                 <PlayIcon className="size-5" />
                                 {canStart ? "Start tour" : "Booting systems…"}
-                                {canStart && <span className="hud-key" aria-hidden>Enter</span>}
+                                {canStart && !touch && <span className="hud-key" aria-hidden>Enter</span>}
                             </button>
                             <a href={classicHref} className="boot-secondary" onClick={() => rememberView("classic")}>
                                 <PageIcon className="size-5" /> Classic view
@@ -100,7 +118,9 @@ export function BootScreen({ support, ready, lost, onStart }: { support: Support
                                 Sound {soundOn ? "on" : "off"}
                             </button>
                             <span className="boot-controls" aria-hidden>
-                                <kbd>WASD</kbd> move · <kbd>Space</kbd> jump · <kbd>E</kbd> inspect
+                                {touch
+                                    ? "Left stick to move · tap a prompt to inspect"
+                                    : <><kbd>WASD</kbd> move · <kbd>Space</kbd> jump · <kbd>E</kbd> inspect</>}
                             </span>
                         </div>
                         {reducedMotion && (

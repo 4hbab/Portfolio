@@ -4,6 +4,7 @@ import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { RobotDriver } from "@/components/game/state/runtime";
 import { beamMaterial, glow, palette } from "@/components/game/world/materials";
 
@@ -32,40 +33,100 @@ function robotMaterials(hologram: boolean) {
     };
 }
 
-function robotGeometries() {
-    const visor = new THREE.SphereGeometry(0.372, 48, 32, Math.PI / 2 - 1.0, 2.0, Math.PI / 2 - 0.62, 1.16);
-    const cap = new THREE.SphereGeometry(0.405, 48, 24, 0, Math.PI * 2, 0, 1.05);
+type Part = "shell" | "accent" | "visor" | "metal" | "light" | "eye";
+type Triple = [number, number, number];
+
+function transform(position: Triple = [0, 0, 0], rotation: Triple = [0, 0, 0], scale: Triple = [1, 1, 1]) {
+    return new THREE.Matrix4().compose(
+        new THREE.Vector3(...position),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation)),
+        new THREE.Vector3(...scale),
+    );
+}
+
+/**
+ * Everything on one joint that shares a material becomes one mesh: the parts
+ * never move relative to each other, and each mesh is a draw call.
+ */
+function assemble(parts: [Part, THREE.BufferGeometry, THREE.Matrix4?][]) {
+    const byPart = new Map<Part, THREE.BufferGeometry[]>();
+    for (const [part, source, matrix] of parts) {
+        const geometry = source.index ? source.toNonIndexed() : source.clone();
+        if (matrix) geometry.applyMatrix4(matrix);
+        byPart.set(part, [...(byPart.get(part) ?? []), geometry]);
+    }
+    return [...byPart].map(([part, geometries]) => {
+        const merged = mergeGeometries(geometries);
+        if (!merged) throw new Error(`Robot ${part} geometry failed to merge`);
+        return { part, geometry: mergeVertices(merged) };
+    });
+}
+
+function buildRobot() {
+    const visor = new THREE.SphereGeometry(0.372, 40, 24, Math.PI / 2 - 1.0, 2.0, Math.PI / 2 - 0.62, 1.16);
+    const cap = new THREE.SphereGeometry(0.405, 40, 20, 0, Math.PI * 2, 0, 1.05);
     const flame = new THREE.ConeGeometry(0.05, 0.34, 12, 1, true);
     flame.translate(0, -0.17, 0);
     flame.rotateX(Math.PI);
+    const eye = new THREE.CapsuleGeometry(0.042, 0.07, 6, 12);
+    const happyEye = new THREE.TorusGeometry(0.05, 0.016, 8, 20, Math.PI);
+    const pack = new RoundedBoxGeometry(0.36, 0.36, 0.16, 4, 0.05);
+    const nozzle = new THREE.CylinderGeometry(0.045, 0.058, 0.1, 16);
+    const ear = new THREE.CylinderGeometry(0.11, 0.11, 0.08, 28);
+    const earRing = new THREE.TorusGeometry(0.075, 0.014, 8, 28);
+    const skull = transform([0, 0.33, 0], [0, 0, 0], [1.1, 0.92, 1]);
+    const onSkull = (position?: Triple, rotation?: Triple) => skull.clone().multiply(transform(position, rotation));
+    const onEar = (side: number, position?: Triple, rotation?: Triple) =>
+        transform([side * 0.44, 0.33, -0.02], [0, 0, Math.PI / 2]).multiply(transform(position, rotation));
+
     return {
-        head: new THREE.SphereGeometry(0.4, 48, 32),
-        visor,
-        cap,
-        torso: new THREE.SphereGeometry(0.3, 32, 24),
-        belt: new THREE.TorusGeometry(0.255, 0.045, 12, 40),
-        eye: new THREE.CapsuleGeometry(0.042, 0.07, 6, 12),
-        happyEye: new THREE.TorusGeometry(0.05, 0.016, 8, 20, Math.PI),
-        ear: new THREE.CylinderGeometry(0.11, 0.11, 0.08, 28),
-        earRing: new THREE.TorusGeometry(0.075, 0.014, 8, 28),
-        stem: new THREE.CylinderGeometry(0.012, 0.016, 0.22, 8),
+        leg: assemble([
+            ["shell", new THREE.CapsuleGeometry(0.07, 0.1, 6, 12), transform([0, -0.1, 0])],
+            ["accent", new RoundedBoxGeometry(0.17, 0.11, 0.24, 3, 0.04), transform([0, -0.25, 0.03])],
+        ]),
+        arm: assemble([
+            ["accent", new THREE.SphereGeometry(0.08, 16, 12)],
+            ["shell", new THREE.CapsuleGeometry(0.056, 0.13, 6, 12), transform([0, -0.13, 0])],
+            ["shell", new THREE.SphereGeometry(0.078, 16, 12), transform([0, -0.27, 0])],
+        ]),
+        torso: assemble([
+            ["shell", new THREE.SphereGeometry(0.3, 32, 24), transform([0, 0.22, 0], [0, 0, 0], [1, 1.02, 0.86])],
+            ["accent", new THREE.TorusGeometry(0.255, 0.045, 12, 40), transform([0, 0.1, 0], [Math.PI / 2, 0, 0], [1, 0.86, 1])],
+            ["light", new THREE.CircleGeometry(0.055, 24), transform([0, 0.27, 0.262])],
+            ["accent", new THREE.RingGeometry(0.07, 0.085, 32), transform([0, 0.27, 0.261])],
+            // Backpack; its two jets are separate because they move.
+            ["shell", pack, transform([0, 0.25, -0.25])],
+            ["accent", pack, transform([0, 0.31, -0.25], [0, 0, 0], [1.02, 0.25, 1.05])],
+            ["metal", nozzle, transform([-0.09, 0.05, -0.27])],
+            ["metal", nozzle, transform([0.09, 0.05, -0.27])],
+        ]),
+        head: assemble([
+            ["shell", new THREE.SphereGeometry(0.4, 40, 28), skull],
+            ["accent", cap, onSkull([0, 0, 0], [-0.55, 0, 0])],
+            ["visor", visor, onSkull([0, -0.01, 0.045])],
+            ...[-1, 1].flatMap((side): [Part, THREE.BufferGeometry, THREE.Matrix4][] => [
+                ["accent", ear, onEar(side)],
+                ["light", earRing, onEar(side, [0, -side * 0.042, 0], [Math.PI / 2, 0, 0])],
+            ]),
+        ]),
+        eyes: assemble([-1, 1].map((side) => ["eye", eye, transform([side * 0.13, 0, 0.4], [0, side * 0.32, 0], [1, 1, 0.45])])),
+        happy: assemble([-1, 1].map((side) => ["eye", happyEye, transform([side * 0.13, 0, 0.405], [0, side * 0.32, 0])])),
+        stem: assemble([["metal", new THREE.CylinderGeometry(0.012, 0.016, 0.22, 8), transform([0, 0.11, 0])]]),
         tip: new THREE.SphereGeometry(0.052, 16, 12),
-        shoulder: new THREE.SphereGeometry(0.08, 16, 12),
-        limb: new THREE.CapsuleGeometry(0.056, 0.13, 6, 12),
-        hand: new THREE.SphereGeometry(0.078, 16, 12),
-        leg: new THREE.CapsuleGeometry(0.07, 0.1, 6, 12),
-        boot: new RoundedBoxGeometry(0.17, 0.11, 0.24, 3, 0.04),
-        pack: new RoundedBoxGeometry(0.36, 0.36, 0.16, 4, 0.05),
-        nozzle: new THREE.CylinderGeometry(0.045, 0.058, 0.1, 16),
-        chest: new THREE.CircleGeometry(0.055, 24),
-        chestRing: new THREE.RingGeometry(0.07, 0.085, 32),
         flame,
     };
 }
 
+let shared: ReturnType<typeof buildRobot> | null = null;
+/** One set of geometry for BYTE and all of the hologram bots. */
+function robotGeometries() {
+    shared ??= buildRobot();
+    return shared;
+}
+
 export function Robot({ driver, hologram = false }: { driver: RobotDriver; hologram?: boolean }) {
     const m = useMemo(() => robotMaterials(hologram), [hologram]);
-    const g = useMemo(() => robotGeometries(), []);
+    const g = robotGeometries();
 
     const body = useRef<THREE.Group>(null);
     const torso = useRef<THREE.Group>(null);
@@ -175,77 +236,33 @@ export function Robot({ driver, hologram = false }: { driver: RobotDriver; holog
         if (jetLight.current) jetLight.current.intensity = 0.4 + thrust * 6 * flicker;
     });
 
+    const meshes = (parts: ReturnType<typeof assemble>) => parts.map(({ part, geometry }) => <mesh key={part} geometry={geometry} material={m[part]} />);
+
     return (
         <group ref={body}>
-            {/* Legs */}
-            <group ref={legL} position={[0.12, 0.34, 0]}>
-                <mesh geometry={g.leg} material={m.shell} position={[0, -0.1, 0]} />
-                <mesh geometry={g.boot} material={m.accent} position={[0, -0.25, 0.03]} />
-            </group>
-            <group ref={legR} position={[-0.12, 0.34, 0]}>
-                <mesh geometry={g.leg} material={m.shell} position={[0, -0.1, 0]} />
-                <mesh geometry={g.boot} material={m.accent} position={[0, -0.25, 0.03]} />
-            </group>
+            <group ref={legL} position={[0.12, 0.34, 0]}>{meshes(g.leg)}</group>
+            <group ref={legR} position={[-0.12, 0.34, 0]}>{meshes(g.leg)}</group>
 
             <group ref={torso} position={[0, 0.36, 0]}>
-                {/* Torso */}
-                <mesh geometry={g.torso} material={m.shell} position={[0, 0.22, 0]} scale={[1, 1.02, 0.86]} />
-                <mesh geometry={g.belt} material={m.accent} position={[0, 0.1, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[1, 0.86, 1]} />
-                <mesh geometry={g.chest} material={m.light} position={[0, 0.27, 0.262]} />
-                <mesh geometry={g.chestRing} material={m.accent} position={[0, 0.27, 0.261]} />
+                {meshes(g.torso)}
+                <mesh ref={flameL} geometry={g.flame} material={m.flame} position={[-0.09, 0, -0.27]} />
+                <mesh ref={flameR} geometry={g.flame} material={m.flame} position={[0.09, 0, -0.27]} />
 
-                {/* Backpack with twin jets */}
-                <group position={[0, 0.25, -0.25]}>
-                    <mesh geometry={g.pack} material={m.shell} />
-                    <mesh geometry={g.pack} material={m.accent} scale={[1.02, 0.25, 1.05]} position={[0, 0.06, 0]} />
-                    {[-1, 1].map((side) => (
-                        <group key={side} position={[side * 0.09, -0.2, -0.02]}>
-                            <mesh geometry={g.nozzle} material={m.metal} />
-                            <mesh ref={side === -1 ? flameL : flameR} geometry={g.flame} material={m.flame} position={[0, -0.05, 0]} />
-                        </group>
-                    ))}
-                    {!hologram && <pointLight ref={jetLight} position={[0, -0.45, -0.1]} color={palette.cyan} intensity={0.4} distance={2.6} decay={2} />}
-                </group>
+                <group ref={armL} position={[0.3, 0.36, 0]}>{meshes(g.arm)}</group>
+                <group ref={armR} position={[-0.3, 0.36, 0]}>{meshes(g.arm)}</group>
 
-                {/* Arms */}
-                <group ref={armL} position={[0.3, 0.36, 0]}>
-                    <mesh geometry={g.shoulder} material={m.accent} />
-                    <mesh geometry={g.limb} material={m.shell} position={[0, -0.13, 0]} />
-                    <mesh geometry={g.hand} material={m.shell} position={[0, -0.27, 0]} />
-                </group>
-                <group ref={armR} position={[-0.3, 0.36, 0]}>
-                    <mesh geometry={g.shoulder} material={m.accent} />
-                    <mesh geometry={g.limb} material={m.shell} position={[0, -0.13, 0]} />
-                    <mesh geometry={g.hand} material={m.shell} position={[0, -0.27, 0]} />
-                </group>
-
-                {/* Head */}
                 <group ref={head} position={[0, 0.5, 0]}>
-                    <group position={[0, 0.33, 0]} scale={[1.1, 0.92, 1]}>
-                        <mesh geometry={g.head} material={m.shell} />
-                        <mesh geometry={g.cap} material={m.accent} rotation={[-0.55, 0, 0]} />
-                        <mesh geometry={g.visor} material={m.visor} position={[0, -0.01, 0.045]} />
-                    </group>
-                    <group ref={eyes} position={[0, 0.34, 0]}>
-                        <mesh geometry={g.eye} material={m.eye} position={[0.13, 0, 0.4]} rotation={[0, 0.32, 0]} scale={[1, 1, 0.45]} />
-                        <mesh geometry={g.eye} material={m.eye} position={[-0.13, 0, 0.4]} rotation={[0, -0.32, 0]} scale={[1, 1, 0.45]} />
-                    </group>
-                    <group ref={happy} position={[0, 0.32, 0]} visible={false}>
-                        <mesh geometry={g.happyEye} material={m.eye} position={[0.13, 0, 0.405]} rotation={[0, 0.32, 0]} />
-                        <mesh geometry={g.happyEye} material={m.eye} position={[-0.13, 0, 0.405]} rotation={[0, -0.32, 0]} />
-                    </group>
-                    {[-1, 1].map((side) => (
-                        <group key={side} position={[side * 0.44, 0.33, -0.02]} rotation={[0, 0, Math.PI / 2]}>
-                            <mesh geometry={g.ear} material={m.accent} />
-                            <mesh geometry={g.earRing} material={m.light} position={[0, -side * 0.042, 0]} rotation={[Math.PI / 2, 0, 0]} />
-                        </group>
-                    ))}
+                    {meshes(g.head)}
+                    <group ref={eyes} position={[0, 0.34, 0]}>{meshes(g.eyes)}</group>
+                    <group ref={happy} position={[0, 0.32, 0]} visible={false}>{meshes(g.happy)}</group>
                     <group ref={antenna} position={[0, 0.68, -0.06]}>
-                        <mesh geometry={g.stem} material={m.metal} position={[0, 0.11, 0]} />
+                        {meshes(g.stem)}
                         <mesh ref={tip} geometry={g.tip} material={m.light} position={[0, 0.24, 0]} />
                     </group>
                 </group>
             </group>
+
+            {!hologram && <pointLight ref={jetLight} position={[0, 0.16, -0.35]} color={palette.cyan} intensity={0.4} distance={2.6} decay={2} />}
         </group>
     );
 }

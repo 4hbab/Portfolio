@@ -38,21 +38,23 @@ export function InspectDialog({ onClosed }: { onClosed: () => void }) {
         node?.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true });
         const onKey = (event: KeyboardEvent) => {
             if (event.key !== "Tab" || !node) return;
+            // Focus fell out of the dialog (its element was removed): bring it back.
+            const outside = !node.contains(document.activeElement);
             const items = [...node.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null);
             if (items.length === 0) return;
             const first = items[0];
             const last = items[items.length - 1];
-            if (event.shiftKey && document.activeElement === first) {
+            if (event.shiftKey && (outside || document.activeElement === first)) {
                 event.preventDefault();
                 last.focus();
-            } else if (!event.shiftKey && document.activeElement === last) {
+            } else if (!event.shiftKey && (outside || document.activeElement === last)) {
                 event.preventDefault();
                 first.focus();
             }
         };
-        node?.addEventListener("keydown", onKey);
+        document.addEventListener("keydown", onKey);
         return () => {
-            node?.removeEventListener("keydown", onKey);
+            document.removeEventListener("keydown", onKey);
             onClosed();
         };
     }, [open, dialogId, onClosed]);

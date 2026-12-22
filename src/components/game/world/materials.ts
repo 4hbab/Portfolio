@@ -1,4 +1,8 @@
 import * as THREE from "three";
+import { beamTexture } from "@/components/game/world/textures";
+
+/** The scene's exponential fog; custom shaders apply the same one by hand. */
+export const FOG_DENSITY = 0.034;
 
 /**
  * The palette, in linear-light terms. Glow colours are pushed above 1 on
@@ -24,9 +28,12 @@ export const holoTime = { value: 0 };
 
 const holoVertex = /* glsl */ `
     varying vec2 vUv;
+    varying float vDepth;
     void main() {
         vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec4 view = modelViewMatrix * vec4(position, 1.0);
+        vDepth = -view.z;
+        gl_Position = projectionMatrix * view;
     }
 `;
 
@@ -36,24 +43,40 @@ const holoFragment = /* glsl */ `
     uniform float intensity;
     uniform float opacity;
     uniform float highlight;
+    uniform float fogDensity;
+    uniform float nearFade;
     varying vec2 vUv;
+    varying float vDepth;
 
     void main() {
         vec4 tex = texture2D(map, vUv);
         // Fine scanlines, a slow bright sweep, and a barely-there flicker.
-        float scan = 0.9 + 0.1 * sin(vUv.y * 900.0 - time * 4.0);
+        // The scanlines fade out where they get finer than the pixels, which
+        // would turn them into moire.
+        float fine = 1.0 - smoothstep(0.8, 2.2, fwidth(vUv.y) * 900.0);
+        float scan = 0.9 + 0.1 * fine * sin(vUv.y * 900.0 - time * 4.0);
         float band = fract(vUv.y * 0.5 - time * 0.12);
         float sweep = smoothstep(0.0, 0.04, band) * (1.0 - smoothstep(0.04, 0.09, band));
         float flicker = 0.97 + 0.03 * sin(time * 31.0) * sin(time * 7.3);
         float lift = intensity * (1.0 + highlight * 0.35);
         vec3 color = tex.rgb * lift * scan * flicker + tex.rgb * sweep * 0.6;
-        gl_FragColor = vec4(color, tex.a * opacity);
+        float fog = fogDensity * vDepth;
+        float seen = exp(-fog * fog);
+        if (nearFade > 0.0) seen *= smoothstep(nearFade * 0.45, nearFade, vDepth);
+        gl_FragColor = vec4(color, tex.a * opacity * seen);
         #include <colorspace_fragment>
     }
 `;
 
+export interface HologramOptions {
+    intensity?: number;
+    fogDensity?: number;
+    /** Fades out closer than this many units, for signs the camera flies under. */
+    nearFade?: number;
+}
+
 /** A canvas-textured display with scanlines; brighter while its station is active. */
-export function hologramMaterial(map: THREE.Texture, intensity = 1.15) {
+export function hologramMaterial(map: THREE.Texture, { intensity = 1.15, fogDensity = FOG_DENSITY, nearFade = 0 }: HologramOptions = {}) {
     return new THREE.ShaderMaterial({
         uniforms: {
             map: { value: map },
@@ -61,6 +84,8 @@ export function hologramMaterial(map: THREE.Texture, intensity = 1.15) {
             intensity: { value: intensity },
             opacity: { value: 1 },
             highlight: { value: 0 },
+            fogDensity: { value: fogDensity },
+            nearFade: { value: nearFade },
         },
         vertexShader: holoVertex,
         fragmentShader: holoFragment,
@@ -82,6 +107,13 @@ export function beamMaterial(color: THREE.Color, opacity = 0.25) {
         toneMapped: false,
         side: THREE.DoubleSide,
     });
+}
+
+/** A shaft of light for open cylinders: bright at the base, gone at the top. */
+export function shaftMaterial(color: THREE.Color, opacity = 0.35) {
+    const material = beamMaterial(color, opacity);
+    material.map = beamTexture();
+    return material;
 }
 
 export const sharedMaterials = {

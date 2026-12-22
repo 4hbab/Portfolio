@@ -34,10 +34,13 @@ export interface GameState {
     reducedMotion: boolean;
     hasMoved: boolean;
     announcement: string;
+    /** A short on-screen notice; `id` changes each time so it can replay. */
+    toast: { id: number; text: string } | null;
 
     setLevel: (level: Level) => void;
     start: () => void;
-    enterSection: (section: SectionId) => void;
+    /** `walked` is false when fast travel brought the bot here: skipped sections stay unticked. */
+    enterSection: (section: SectionId, walked?: boolean) => void;
     collect: (id: string) => boolean;
     setActiveStation: (id: string | null) => void;
     openDialog: (id: DialogId) => void;
@@ -51,6 +54,8 @@ export interface GameState {
     setReducedMotion: (reduced: boolean) => void;
     markMoved: () => void;
     announce: (message: string) => void;
+    /** Shows a toast and reads it out. */
+    notify: (message: string) => void;
 }
 
 const initial = {
@@ -72,6 +77,7 @@ const initial = {
     reducedMotion: false,
     hasMoved: false,
     announcement: "",
+    toast: null,
 };
 
 const addUnique = (list: SectionId[], id: SectionId) => (list.includes(id) ? list : [...list, id]);
@@ -88,12 +94,14 @@ export const useGame = create<GameState>()((set, get) => ({
 
     start: () => set({ phase: "playing", bannerTick: get().bannerTick + 1 }),
 
-    enterSection: (section) => set((state) => {
+    enterSection: (section, walked = true) => set((state) => {
         if (state.section === section) return state;
-        const index = SECTION_IDS.indexOf(section);
-        // Walking past a section counts as clearing it.
+        // Walking on past a section counts as clearing it.
         let completed = state.completed;
-        for (const passed of SECTION_IDS.slice(0, index)) completed = addUnique(completed, passed);
+        if (walked) {
+            const passed = SECTION_IDS.slice(SECTION_IDS.indexOf(state.section), SECTION_IDS.indexOf(section));
+            for (const id of passed) completed = addUnique(completed, id);
+        }
         return {
             section,
             visited: addUnique(state.visited, section),
@@ -139,7 +147,7 @@ export const useGame = create<GameState>()((set, get) => ({
         phase: "victory",
         dialog: "portal",
         travel: null,
-        completed: addUnique(addUnique(state.completed, "projects"), "contact"),
+        completed: addUnique(state.completed, "contact"),
         visited: addUnique(state.visited, "contact"),
     })),
 
@@ -159,6 +167,7 @@ export const useGame = create<GameState>()((set, get) => ({
         if (!get().hasMoved) set({ hasMoved: true });
     },
     announce: (announcement) => set({ announcement }),
+    notify: (text) => set((state) => ({ announcement: text, toast: { id: (state.toast?.id ?? 0) + 1, text } })),
 }));
 
 /** Restores the initial state; used by tests and "play again". */
